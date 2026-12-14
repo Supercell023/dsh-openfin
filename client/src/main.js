@@ -4,7 +4,8 @@ import { CSS } from './theme.js'
 import { en, zh } from './generated-locales.js'
 import { Mark, Icon } from './components/Icon.js'
 import { HUD_CSS } from './theme-hud.js'
-import { loadHudConfig, saveHudConfig, subscribeHudConfig, syncHudConfig, pushDesktop, openHudSettings, onOpenHudSettings } from './hud-config.js'
+import { PERSONAL_CSS } from './theme-personal.js'
+import { loadHudConfig, saveHudConfig, subscribeHudConfig, syncHudConfig, pushDesktop, openHudSettings, onOpenHudSettings, matchesAccelerator } from './hud-config.js'
 import { FloatingHud } from './components/FloatingHud.js'
 import { HudSettings } from './components/HudSettings.js'
 import { Tabs, RefreshButton } from './components/Tabs.js'
@@ -13,6 +14,9 @@ import { Terminal } from './views/Terminal.js'
 import { Academy } from './views/Academy.js'
 import { ArticleView } from './views/ArticleView.js'
 import { Glossary } from './views/Glossary.js'
+import { Personal } from './views/Personal.js'
+import { GlobalSearch } from './components/GlobalSearch.js'
+import { useAlertWatch } from './components/AlertWatch.js'
 
 export const name = 'dsh-openfin'
 
@@ -25,7 +29,14 @@ const TAB_KEY = 'dsh-openfin:tab'
 function readTab() {
   try {
     const saved = window.localStorage.getItem(TAB_KEY)
-    if (saved === 'terminal' || saved === 'market' || saved === 'academy' || saved === 'glossary') return saved
+    if (
+      saved === 'terminal' ||
+      saved === 'market' ||
+      saved === 'academy' ||
+      saved === 'glossary' ||
+      saved === 'personal'
+    )
+      return saved
   } catch {
     /* storage may be disabled; the default tab is fine */
   }
@@ -126,28 +137,6 @@ function useSnapshotFeed(enabled) {
  * opens the settings sheet, the sheet edits the config, and every change is
  * mirrored to the Host for the desktop helper.
  */
-/**
- * Match a keyboard event against an Electron-style accelerator such as
- * `CommandOrControl+Shift+H` (the same string the desktop helper registers).
- * @param {KeyboardEvent} event
- * @param {string} accelerator
- */
-function matchesAccelerator(event, accelerator) {
-  if (typeof accelerator !== 'string' || accelerator === '') return false
-  const parts = accelerator.split('+').map((part) => part.trim()).filter(Boolean)
-  if (parts.length === 0) return false
-  const key = parts[parts.length - 1].toLowerCase()
-  const modifiers = new Set(parts.slice(0, -1).map((part) => part.toLowerCase()))
-  const wantsCtrl = modifiers.has('commandorcontrol') || modifiers.has('control') || modifiers.has('ctrl') || modifiers.has('command') || modifiers.has('cmd')
-  const wantsShift = modifiers.has('shift')
-  const wantsAlt = modifiers.has('alt') || modifiers.has('option')
-  if (event.ctrlKey !== wantsCtrl && !(modifiers.has('commandorcontrol') && event.metaKey)) return false
-  if (event.shiftKey !== wantsShift) return false
-  if (event.altKey !== wantsAlt) return false
-  if (key === 'space') return event.code === 'Space' || event.key === ' '
-  return event.key.toLowerCase() === key
-}
-
 function HudLayer({ t, onOpenDashboard }) {
   const [config, setConfig] = useState(loadHudConfig)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -155,6 +144,11 @@ function HudLayer({ t, onOpenDashboard }) {
   // Boss key visibility is deliberately ephemeral: reloading DSH brings the HUD back.
   const [hidden, setHidden] = useState(false)
   const hiddenRef = useRef(false)
+  const [toast, setToast] = useState(null)
+  const toastTimer = useRef(null)
+
+  // Price alerts are global: keep watching while the user is on any panel.
+  useAlertWatch(t)
 
   const setPanic = useCallback((next) => {
     hiddenRef.current = next
@@ -177,10 +171,45 @@ function HudLayer({ t, onOpenDashboard }) {
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [config.panicEnabled, config.panicShortcut, setPanic])
 
+  // The embedded OpenFinLens terminal is a same-origin iframe: keydown there
+  // never reaches this window. Its bridge dispatches this event instead.
+  useEffect(() => {
+    const onToggle = () => {
+      if (!loadHudConfig().panicEnabled) return
+      setPanic(!hiddenRef.current)
+    }
+    window.addEventListener('dsh-openfin:panic-toggle', onToggle)
+    return () => window.removeEventListener('dsh-openfin:panic-toggle', onToggle)
+  }, [setPanic])
+
   // Leaving the page hidden or turning the HUD off must not trap the state.
   useEffect(() => {
     if (!config.inline && hidden) setPanic(false)
   }, [config.inline, hidden, setPanic])
+
+  useEffect(() => {
+    const onFired = (event) => {
+      const detail = event && event.detail
+      if (!detail) return
+      setToast({ ...detail, key: Date.now() })
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+      toastTimer.current = setTimeout(() => setToast(null), 9000)
+    }
+    window.addEventListener('dsh-openfin:alert-fired', onFired)
+    return () => {
+      window.removeEventListener('dsh-openfin:alert-fired', onFired)
+      if (toastTimer.current) clearTimeout(toastTimer.current)
+    }
+  }, [])
+
+  const openPersonalTab = useCallback(() => {
+    if (typeof onOpenDashboard === 'function') onOpenDashboard('personal')
+    try {
+      window.dispatchEvent(new CustomEvent('dsh-openfin:open-tab', { detail: 'personal' }))
+    } catch {
+      /* older engines fall back to the stored tab */
+    }
+  }, [onOpenDashboard])
 
   const update = useCallback((partial) => {
     const next = saveHudConfig(partial)
@@ -215,7 +244,7 @@ function HudLayer({ t, onOpenDashboard }) {
     return () => clearInterval(timer)
   }, [config.desktop, settingsOpen, refreshStatus])
 
-  if (!config.inline && !settingsOpen) return null
+  if (!config.inline && !settingsOpen && !toast) return null
 
   return h(
     'div',
@@ -243,7 +272,38 @@ function HudLayer({ t, onOpenDashboard }) {
             setPanic(true)
             setSettingsOpen(false)
           },
+          onOpenAlerts: () => {
+            setSettingsOpen(false)
+            openPersonalTab()
+          },
         })
+      : null,
+    toast
+      ? h(
+          'button',
+          {
+            type: 'button',
+            key: toast.key,
+            className: 'of-hud-toast',
+            role: 'status',
+            title: t('alerts.openPersonal'),
+            onClick: () => {
+              setToast(null)
+              openPersonalTab()
+            },
+          },
+          h('span', { className: 'of-hud-toast-kicker' }, t('alerts.toastTitle')),
+          h(
+            'span',
+            { className: 'of-hud-toast-body' },
+            t('alerts.toast', {
+              name: toast.name || toast.symbol,
+              op: t(toast.op === 'below' ? 'alerts.below' : 'alerts.above'),
+              price: toast.price,
+              quote: toast.quotePrice,
+            }),
+          ),
+        )
       : null,
   )
 }
@@ -251,6 +311,9 @@ function HudLayer({ t, onOpenDashboard }) {
 function OpenFinPage({ t }) {
   const [tab, setTab] = useState(readTab)
   const [articleId, setArticleId] = useState(null)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [sectorFocus, setSectorFocus] = useState(null)
+  const [glossaryFocus, setGlossaryFocus] = useState(null)
   // The terminal is a same-origin iframe with the whole OpenFinLens app: once
   // the user opens it, keep it mounted (hidden) so switching tabs does not
   // reload the app and lose its tab/scroll/chart state.
@@ -272,7 +335,14 @@ function OpenFinPage({ t }) {
   useEffect(() => {
     const onOpenTab = (event) => {
       const next = event && event.detail
-      if (next === 'terminal' || next === 'market' || next === 'academy' || next === 'glossary') changeTab(next)
+      if (
+        next === 'terminal' ||
+        next === 'market' ||
+        next === 'academy' ||
+        next === 'glossary' ||
+        next === 'personal'
+      )
+        changeTab(next)
     }
     window.addEventListener('dsh-openfin:open-tab', onOpenTab)
     return () => window.removeEventListener('dsh-openfin:open-tab', onOpenTab)
@@ -281,6 +351,48 @@ function OpenFinPage({ t }) {
   const openArticle = useCallback((id) => {
     setArticleId(id)
     setTab('academy')
+    writeTab('academy')
+  }, [])
+
+  const openFromSearch = useCallback((term) => {
+    setGlossaryFocus({ id: term.id, term: term.term, nonce: Date.now() })
+    changeTab('glossary')
+  }, [changeTab])
+
+  const openSectorFromSearch = useCallback((board) => {
+    setSectorFocus({ board, nonce: Date.now() })
+    changeTab('market')
+  }, [changeTab])
+
+  const addFromSearch = useCallback((item) => {
+    if (!item || typeof item.id !== 'string') return
+    const current = loadHudConfig()
+    if (!current.symbols.includes(item.id) && current.symbols.length < 6) {
+      const catalog = { ...current.catalog }
+      if (item.id.startsWith('em:')) {
+        catalog[item.id] = {
+          name: item.name,
+          secid: item.secid,
+          code: item.code,
+          market: item.market,
+          kind: item.kind,
+        }
+      }
+      const next = saveHudConfig({ symbols: [...current.symbols, item.id], catalog })
+      syncHudConfig(next)
+    }
+    changeTab('personal')
+  }, [changeTab])
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   const updated = feed.snapshot && feed.snapshot.updatedAt
@@ -310,11 +422,23 @@ function OpenFinPage({ t }) {
               { id: 'market', label: t('tab.market') },
               { id: 'academy', label: t('tab.academy') },
               { id: 'glossary', label: t('tab.glossary') },
+              { id: 'personal', label: t('tab.personal') },
             ],
             value: tab,
             onChange: changeTab,
             ariaLabel: t('title'),
           }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'of-icon-btn',
+              title: t('search.open'),
+              'aria-label': t('search.open'),
+              onClick: () => setSearchOpen(true),
+            },
+            h(Icon, { name: 'search', size: 15 }),
+          ),
           h(
             'button',
             {
@@ -357,6 +481,7 @@ function OpenFinPage({ t }) {
               loading: feed.loading,
               error: feed.error,
               onRetry: feed.refresh,
+              focusSector: sectorFocus,
             })
           : tab === 'academy'
             ? articleId
@@ -367,7 +492,9 @@ function OpenFinPage({ t }) {
                   onOpenArticle: openArticle,
                 })
               : h(Academy, { t, onOpenArticle: openArticle })
-            : h(Glossary, { t }),
+            : tab === 'personal'
+              ? h(Personal, { t })
+              : h(Glossary, { t, focus: glossaryFocus }),
       ),
       tab === 'terminal'
         ? null
@@ -397,6 +524,18 @@ function OpenFinPage({ t }) {
         h('span', null, t('market.disclaimer')),
       ),
     ),
+    searchOpen
+      ? h(GlobalSearch, {
+          t,
+          snapshot: feed.snapshot,
+          watchlistIds: loadHudConfig().symbols,
+          onClose: () => setSearchOpen(false),
+          onOpenArticle: openArticle,
+          onOpenTerm: openFromSearch,
+          onOpenSector: openSectorFromSearch,
+          onAddSymbol: addFromSearch,
+        })
+      : null,
   )
 }
 
@@ -421,7 +560,7 @@ export function apply(ctx) {
   ctx.effect(() => {
     const tag = document.createElement('style')
     tag.setAttribute('data-dsh-openfin', '')
-    tag.textContent = CSS + HUD_CSS
+    tag.textContent = CSS + HUD_CSS + PERSONAL_CSS
     document.head.appendChild(tag)
     return () => {
       tag.remove()
@@ -470,17 +609,19 @@ export function apply(ctx) {
       (ownerProps) =>
         h(HudLayer, {
           t: (ownerProps && ownerProps.t) || t,
-          onOpenDashboard: () => {
+          onOpenDashboard: (target) => {
             if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(PANEL_ID)
             // The panel's tab is local state, so remember the target for the
             // next mount and notify an already-mounted OpenFinPage.
             try {
-              window.localStorage.setItem(TAB_KEY, 'market')
+              window.localStorage.setItem(TAB_KEY, target === 'personal' ? 'personal' : 'market')
             } catch {
               /* storage may be unavailable; the event still works when mounted */
             }
             try {
-              window.dispatchEvent(new CustomEvent('dsh-openfin:open-tab', { detail: 'market' }))
+              window.dispatchEvent(
+                new CustomEvent('dsh-openfin:open-tab', { detail: target === 'personal' ? 'personal' : 'market' }),
+              )
             } catch {
               /* old engine: the panel falls back to its remembered tab */
             }

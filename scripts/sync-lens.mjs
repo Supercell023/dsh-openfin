@@ -14,7 +14,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -69,18 +69,29 @@ try {
   /* SOURCES simply omits it */
 }
 
-// Clean the generated part of lens/ but keep the authored embed adapter.
-mkdirSync(lensOut, { recursive: true })
-for (const entry of readdirSync(lensOut)) {
-  if (entry === 'dsh-embed.js' || entry === 'SOURCES.json') continue
-  rmSync(join(lensOut, entry), { recursive: true, force: true })
+// Validate the source tree first. Previously the script deleted the vendored
+// lens/ directory and only then discovered a missing upstream file, leaving
+// the plugin with no terminal at all. Staging also means a copy error leaves
+// the last good vendored build untouched.
+for (const relativePath of RUNTIME_FILES) {
+  if (!existsSync(join(source, relativePath))) fail(`missing runtime file: ${relativePath}`)
 }
+for (const relativeDir of RUNTIME_DIRS) {
+  if (!existsSync(join(source, relativeDir))) fail(`missing runtime directory: ${relativeDir}`)
+}
+
+const staging = join(root, `.lens-staging-${process.pid}`)
+const backup = join(root, `.lens-backup-${process.pid}`)
+const authoredAdapter = join(lensOut, 'dsh-embed.js')
+if (!existsSync(authoredAdapter)) fail(`authored adapter missing: ${authoredAdapter}`)
+rmSync(staging, { recursive: true, force: true })
+mkdirSync(staging, { recursive: true })
+cpSync(authoredAdapter, join(staging, 'dsh-embed.js'))
 
 const copied = []
 for (const relativePath of RUNTIME_FILES) {
   const from = join(source, relativePath)
-  if (!existsSync(from)) fail(`missing runtime file: ${relativePath}`)
-  const to = join(lensOut, relativePath)
+  const to = join(staging, relativePath)
   mkdirSync(dirname(to), { recursive: true })
   if (relativePath === 'index.html') {
     const html = readFileSync(from, 'utf8')
@@ -96,8 +107,7 @@ for (const relativePath of RUNTIME_FILES) {
 
 for (const relativeDir of RUNTIME_DIRS) {
   const from = join(source, relativeDir)
-  if (!existsSync(from)) fail(`missing runtime directory: ${relativeDir}`)
-  cpSync(from, join(lensOut, relativeDir), { recursive: true })
+  cpSync(from, join(staging, relativeDir), { recursive: true })
   const walk = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const full = join(directory, entry.name)
@@ -122,7 +132,26 @@ const sources = {
   note: 'Runtime files of the complete terminal, served by the plugin at /dsh-openfin/lens/ and embedded in the DSH page; see NOTICE.md.',
   files: copied.sort(),
 }
-writeFileSync(join(lensOut, 'SOURCES.json'), JSON.stringify(sources, null, 2) + '\n', 'utf8')
+writeFileSync(join(staging, 'SOURCES.json'), JSON.stringify(sources, null, 2) + '\n', 'utf8')
+
+// Atomic-ish swap: keep the previous tree until the new one is in place, and
+// restore it if the swap itself fails.
+try {
+  rmSync(backup, { recursive: true, force: true })
+  if (existsSync(lensOut)) renameSync(lensOut, backup)
+  renameSync(staging, lensOut)
+  rmSync(backup, { recursive: true, force: true })
+} catch (error) {
+  if (!existsSync(lensOut) && existsSync(backup)) {
+    try {
+      renameSync(backup, lensOut)
+    } catch {
+      /* the backup path is reported below */
+    }
+  }
+  rmSync(staging, { recursive: true, force: true })
+  fail(`could not replace lens/: ${error instanceof Error ? error.message : String(error)}`)
+}
 
 const bytes = copied.reduce((sum, entry) => {
   try {

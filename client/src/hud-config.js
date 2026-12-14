@@ -112,6 +112,8 @@ let storageBound = false
 let syncTimer = 0
 /** @type {object | null} */
 let pendingPatch = null
+let retryTimer = 0
+let retryCount = 0
 
 function readStored() {
   if (typeof window === 'undefined') return null
@@ -391,6 +393,7 @@ export function syncHudConfig(config) {
   const source = config && typeof config === 'object' ? config : loadHudConfig()
   const { desktop: _desktop, ...patch } = source
   pendingPatch = patch
+  retryCount = 0
   if (syncTimer) clearTimeout(syncTimer)
   syncTimer = setTimeout(flushSync, SYNC_DELAY_MS)
 }
@@ -400,12 +403,28 @@ function flushSync() {
     clearTimeout(syncTimer)
     syncTimer = 0
   }
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = 0
+  }
   const patch = pendingPatch
   pendingPatch = null
   if (!patch) return
-  postHud({ config: patch }).catch(() => {
-    /* the local copy is still correct; the Host retries on the next change */
-  })
+  postHud({ config: patch }, undefined, { keepalive: true }).then(
+    () => {
+      retryCount = 0
+    },
+    () => {
+      // Keep an unsent patch instead of throwing it away: a pagehide during an
+      // offline moment must be retried by the next page load. Newer local edits
+      // (if any) win over this older patch.
+      if (pendingPatch !== null) return
+      if (retryCount >= 3) return
+      retryCount += 1
+      pendingPatch = patch
+      retryTimer = setTimeout(flushSync, 1200 * retryCount)
+    },
+  )
 }
 
 /**
@@ -423,6 +442,7 @@ export function pushDesktop(enabled) {
   }
   const patch = pendingPatch
   pendingPatch = null
+  retryCount = 0
   const body = patch ? { config: patch, desktop: on } : { desktop: on }
   return postHud(body).then(
     (status) => status,
@@ -438,6 +458,29 @@ export function openHudSettings() {
   } catch {
     /* no CustomEvent (old engine): the header button simply does nothing */
   }
+}
+
+/**
+ * Match a keyboard event against an Electron-style accelerator such as
+ * `CommandOrControl+Shift+H` (the same string the desktop helper registers).
+ * Shared by the page-level listener and the terminal-iframe bridge.
+ * @param {KeyboardEvent} event
+ * @param {string} accelerator
+ */
+export function matchesAccelerator(event, accelerator) {
+  if (typeof accelerator !== 'string' || accelerator === '') return false
+  const parts = accelerator.split('+').map((part) => part.trim()).filter(Boolean)
+  if (parts.length === 0) return false
+  const key = parts[parts.length - 1].toLowerCase()
+  const modifiers = new Set(parts.slice(0, -1).map((part) => part.toLowerCase()))
+  const wantsCtrl = modifiers.has('commandorcontrol') || modifiers.has('control') || modifiers.has('ctrl') || modifiers.has('command') || modifiers.has('cmd')
+  const wantsShift = modifiers.has('shift')
+  const wantsAlt = modifiers.has('alt') || modifiers.has('option')
+  if (event.ctrlKey !== wantsCtrl && !(modifiers.has('commandorcontrol') && event.metaKey)) return false
+  if (event.shiftKey !== wantsShift) return false
+  if (event.altKey !== wantsAlt) return false
+  if (key === 'space') return event.code === 'Space' || event.key === ' '
+  return event.key.toLowerCase() === key
 }
 
 /**
@@ -475,6 +518,11 @@ function bindStorage() {
   })
   // A debounced Host sync must not be lost on tab close/navigation.
   window.addEventListener('pagehide', flushSync)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushSync()
+    })
+  }
 }
 
 /**
@@ -491,6 +539,12 @@ function scheduleReconcile() {
         const hostConfig = status && status.config
         if (!hostConfig || typeof hostConfig !== 'object') return
         if (revision !== startedAt) return
+        // Local edits that have not reached the Host yet must not be replaced
+        // by the older Host copy; push them again instead.
+        if (pendingPatch !== null) {
+          syncHudConfig(loadHudConfig())
+          return
+        }
         const next = normalizeConfig(DEFAULT_HUD, hostConfig)
         const local = loadHudConfig()
         if (sameConfig(local, next)) return

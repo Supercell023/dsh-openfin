@@ -38,7 +38,7 @@ function SettingSwitch({ checked, label, disabled, onChange, autoFocus }) {
   })
 }
 
-export function HudSettings({ t, config, onChange, status, onRefreshStatus, onClose, onPanicNow }) {
+export function HudSettings({ t, config, onChange, status, onRefreshStatus, onClose, onPanicNow, onOpenAlerts }) {
   const [recentering, setRecentering] = useState(false)
   const [desktopPending, setDesktopPending] = useState(false)
   const [titleDraft, setTitleDraft] = useState(config.title || '')
@@ -682,6 +682,33 @@ export function HudSettings({ t, config, onChange, status, onRefreshStatus, onCl
                 label: t('hud.spark'),
                 onChange: (next) => onChange?.({ showSpark: next }),
               }),
+            ),
+          ),
+        ),
+        // ------------------------------------------------------- price alerts
+        h(
+          'section',
+          { className: 'of-hset-section' },
+          h(
+            'div',
+            { className: 'of-hset-section-head' },
+            h('span', { className: 'of-hset-section-label' }, t('hud.alerts')),
+          ),
+          h('div', { className: 'of-hset-hint' }, t('hud.alertsHint')),
+          h(
+            'div',
+            { className: 'of-hset-actions' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'of-btn',
+                disabled: typeof onOpenAlerts !== 'function',
+                onClick: () => {
+                  if (typeof onOpenAlerts === 'function') onOpenAlerts()
+                },
+              },
+              t('hud.manageAlerts'),
             ),
           ),
         ),

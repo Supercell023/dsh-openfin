@@ -23,8 +23,7 @@
  * `lib/hud.js`; it starts and stops a separate Electron helper process and is
  * the only part of this plugin that spawns anything.
  */
-import { resolve } from 'node:path'
-import { dirname } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createCache } from './lib/cache.js'
@@ -35,10 +34,11 @@ import { createNews } from './lib/news.js'
 import { createAcademy } from './lib/academy.js'
 import { buildSnapshot, DEFAULT_REFRESH_MS } from './lib/snapshot.js'
 import { createRouter, ROUTE_PREFIX } from './lib/routes.js'
-import { createHud } from './lib/hud.js'
+import { createHud, dshHomeDir } from './lib/hud.js'
 import { createInstruments } from './lib/instruments.js'
 import { createLens, LENS_PREFIX } from './lib/lens.js'
 import { createMarketCommand, createMarketTool } from './lib/agent.js'
+import { loadCacheFile, saveCacheFile } from './lib/persist.js'
 
 export const name = 'dsh-openfin'
 
@@ -52,6 +52,16 @@ export function apply(ctx) {
   // floating HUD: opening a sector, or the HUD asking for a built-in symbol the
   // dashboard just loaded, reuses the same entry instead of the same upstream.
   const cache = createCache()
+  // The HUD's state directory is the plugin's stable per-user data directory.
+  // It is created before the routes register, and persistence is best-effort.
+  const hudStateDir = join(dshHomeDir(process.env), 'dsh-openfin')
+  const snapshotCachePath = join(hudStateDir, 'snapshot-cache.json')
+  try {
+    loadCacheFile(snapshotCachePath, cache)
+  } catch {
+    /* a missing/unreadable cache file is normal on first boot */
+  }
+  let lastPersistAt = 0
   const quotes = createQuotes({ cache })
   const boards = createBoards({ cache })
   const movers = createMovers()
@@ -65,8 +75,8 @@ export function apply(ctx) {
    */
   const loadBuiltinQuotes = () => cache.memo('part:quotes', DEFAULT_REFRESH_MS, quotes.load)
 
-  const snapshot = () =>
-    buildSnapshot({
+  const snapshot = async () => {
+    const built = await buildSnapshot({
       parts: {
         quotes: { load: quotes.load },
         boards: { load: boards.load },
@@ -75,6 +85,14 @@ export function apply(ctx) {
       },
       cache,
     })
+    // At most one write per 15 s even if a burst of requests rebuilds parts.
+    const at = Date.now()
+    if (at - lastPersistAt >= 15_000) {
+      lastPersistAt = at
+      saveCacheFile(snapshotCachePath, cache, { now: () => at })
+    }
+    return built
+  }
 
   const route = createRouter({
     snapshot,

@@ -256,7 +256,7 @@ export const CSS = String.raw`
   will-change: background-color;
   contain: layout paint;
 }
-.of-heat-cell[data-pale="true"] { color: var(--of-text); }
+.of-heat-cell[data-pale="true"] { color: #fff; }
 .of-heat-cell::after {
   content: ""; position: absolute; inset: 0; border-radius: 3px;
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
@@ -272,8 +272,19 @@ export const CSS = String.raw`
   font-size: 10.5px; line-height: 1.25; font-weight: 500;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; text-overflow: ellipsis; word-break: break-all;
+  color: #fff;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(10, 14, 22, 0.62);
 }
-.of-heat-pct { margin-top: 2px; font-size: 10px; opacity: 0.92; font-variant-numeric: tabular-nums; }
+.of-heat-pct {
+  margin-top: 2px; font-size: 10px; font-variant-numeric: tabular-nums;
+  width: fit-content; padding: 0 3px; border-radius: 3px;
+  color: #fff !important; opacity: 1;
+  background: rgba(10, 14, 22, 0.56);
+}
 .of-heat-tip {
   position: absolute; z-index: 6; pointer-events: none;
   padding: 8px 10px; border-radius: 10px;

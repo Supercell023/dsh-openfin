@@ -78,6 +78,8 @@ export function Heatmap({ boards, activeCode, onSelect, t }) {
           className: 'of-heat-cell',
           'data-pale': pale ? 'true' : 'false',
           'data-active': board.code === activeCode ? 'true' : 'false',
+          'aria-label': `${board.name} ${fmtPct(board.pct)} ${fmtPrice(board.price, 2)}`,
+          'aria-pressed': board.code === activeCode,
           style: {
             left: x + 0.75,
             top: y + 0.75,

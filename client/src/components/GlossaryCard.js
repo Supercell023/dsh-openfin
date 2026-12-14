@@ -45,6 +45,7 @@ export function GlossaryCard(props) {
   return h(
     'div',
     {
+      id: 'of-gloss-card-' + String(term.id || index),
       className: 'of-gcard of-stagger',
       // The reveal is a stagger, not a queue: capping the index keeps a 293
       // card grid from painting its last row 7.6 s after the first.
@@ -67,6 +68,25 @@ export function GlossaryCard(props) {
       { className: 'of-gcard-term' },
       h('span', null, term.term || term.id),
       term.alias ? h('span', { className: 'of-gcard-alias' }, term.alias) : null,
+      props.onBookmark
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'of-gcard-bookmark',
+              'data-on': props.bookmarked ? 'true' : 'false',
+              'aria-pressed': props.bookmarked ? 'true' : 'false',
+              title: t(props.bookmarked ? 'bookmark.remove' : 'bookmark.add'),
+              'aria-label': t(props.bookmarked ? 'bookmark.remove' : 'bookmark.add'),
+              onClick: (event) => {
+                event.stopPropagation()
+                props.onBookmark()
+              },
+              onKeyDown: (event) => event.stopPropagation(),
+            },
+            props.bookmarked ? '★' : '☆',
+          )
+        : null,
     ),
     term.one ? h('div', { className: 'of-gcard-one' }, term.one) : null,
     h(

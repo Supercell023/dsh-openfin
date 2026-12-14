@@ -87,6 +87,9 @@ export async function postJson(path, body, options = {}) {
   const response = await fetch(API_BASE + path, {
     method: 'POST',
     signal: options.signal,
+    // keepalive lets a pending config save survive pagehide/tab close. The
+    // HUD config is tiny (< 64 KB), so the browser's keepalive budget is fine.
+    keepalive: options.keepalive === true,
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify(body),
   })
@@ -107,7 +110,8 @@ export async function postJson(path, body, options = {}) {
 export const getHud = (signal) => getJson('/hud', { signal })
 
 /** Change the HUD: `{ desktop }`, `{ config }`, `{ action: 'recenter' }` or `{ action: 'panic' }`. */
-export const postHud = (body, signal) => postJson('/hud', body, { signal })
+export const postHud = (body, signal, options = {}) =>
+  postJson('/hud', body, { signal, keepalive: options.keepalive === true })
 
 /**
  * Search instruments for the HUD picker (server-side; the upstream has no CORS).

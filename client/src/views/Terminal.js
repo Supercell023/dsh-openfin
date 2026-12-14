@@ -1,4 +1,5 @@
 import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { loadHudConfig, matchesAccelerator } from '../hud-config.js'
 
 /** The complete terminal is the vendored OpenFinLens build served by the Host. */
 const LENS_URL = '/dsh-openfin/lens/index.html'
@@ -66,6 +67,7 @@ export function Terminal({ t, active = true }) {
   const [slow, setSlow] = useState(false)
   const frameRef = useRef(null)
   const timeoutRef = useRef(0)
+  const unbindKeysRef = useRef(null)
 
   const armTimeout = useCallback(() => {
     clearTimeout(timeoutRef.current)
@@ -83,6 +85,48 @@ export function Terminal({ t, active = true }) {
     armTimeout()
     return () => clearTimeout(timeoutRef.current)
   }, [armTimeout])
+
+  // Keys pressed inside the same-origin lens iframe do not bubble to the DSH
+  // window, so the boss key would stop working while the terminal has focus.
+  // Bind a capture listener on the frame window; on a match, ask the HUD layer
+  // to toggle through a parent-window event.
+  const bindFrameKeys = useCallback(() => {
+    if (unbindKeysRef.current) {
+      unbindKeysRef.current()
+      unbindKeysRef.current = null
+    }
+    let frameWindow = null
+    try {
+      frameWindow = frameRef.current ? frameRef.current.contentWindow : null
+    } catch {
+      frameWindow = null
+    }
+    if (!frameWindow) return
+    const onKeyDown = (event) => {
+      const config = loadHudConfig()
+      if (!config.panicEnabled || !matchesAccelerator(event, config.panicShortcut)) return
+      event.preventDefault()
+      event.stopPropagation()
+      window.dispatchEvent(new CustomEvent('dsh-openfin:panic-toggle'))
+    }
+    try {
+      frameWindow.addEventListener('keydown', onKeyDown, true)
+      unbindKeysRef.current = () => {
+        try {
+          frameWindow.removeEventListener('keydown', onKeyDown, true)
+        } catch {
+          /* frame already navigated */
+        }
+      }
+    } catch {
+      unbindKeysRef.current = null
+    }
+  }, [])
+
+  useEffect(() => () => {
+    if (unbindKeysRef.current) unbindKeysRef.current()
+    unbindKeysRef.current = null
+  }, [])
 
   // Readiness: the embed adapter posts one message after the app's load event.
   useEffect(() => {
@@ -178,6 +222,7 @@ export function Terminal({ t, active = true }) {
       src,
       title: t('terminal.frameTitle'),
       allow: 'clipboard-write; fullscreen',
+      onLoad: bindFrameKeys,
     }),
     !ready
       ? h(

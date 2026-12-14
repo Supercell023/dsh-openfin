@@ -33,6 +33,12 @@ const GLYPHS = {
       h('rect', { x: 11, y: 10.5, width: 7, height: 5.4, rx: 1.2, fill: 'currentColor', stroke: 'none', opacity: 0.9 }),
     ),
   chevron: (strokeWidth) => h('path', { d: 'm8.5 5.5 6.5 6.5-6.5 6.5', strokeWidth }),
+  bookmark: (strokeWidth) => h('path', { d: 'M7 4.5h10a1 1 0 0 1 1 1V20l-6-3.6L6 20V5.5a1 1 0 0 1 1-1Z', strokeWidth }),
+  star: (strokeWidth) =>
+    h('path', {
+      d: 'm12 4.2 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8Z',
+      strokeWidth,
+    }),
   info: (strokeWidth) =>
     h(
       'g',

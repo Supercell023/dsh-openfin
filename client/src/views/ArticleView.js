@@ -17,6 +17,14 @@ import { DifficultyDots, Tag } from '../components/Chip.js'
 import { EmptyState, ErrorState, Skeleton, SkeletonLines } from '../components/Feedback.js'
 import { GlossaryRecord } from '../components/GlossaryCard.js'
 import { Icon } from '../components/Icon.js'
+import { recordArticleProgress, toggleBookmark } from '../personal-core.js'
+import { loadPersonal, updatePersonal, usePersonal } from '../personal.js'
+
+function readingRatio(page) {
+  const max = page.scrollHeight - page.clientHeight
+  if (!(max > 4)) return 1
+  return Math.max(0, Math.min(1, page.scrollTop / max))
+}
 
 function ArticleSkeleton(props) {
   return h(
@@ -72,7 +80,12 @@ export function ArticleView(props) {
   const onOpenArticle = props.onOpenArticle
   const { data, error, reload } = useResource((signal) => getArticle(id, signal), [id])
   const [termId, setTermId] = useState(null)
+  const [ratio, setRatio] = useState(0)
   const rootRef = useRef(null)
+  const ratioRef = useRef(0)
+  const lastSavedRef = useRef(-1)
+  const saveTimerRef = useRef(null)
+  const personal = usePersonal()
 
   // Ignore a previous article's payload for the frame before the new fetch
   // starts; `data.id` is authoritative for what is on screen.
@@ -86,12 +99,83 @@ export function ArticleView(props) {
     const node = rootRef.current
     const page = node && typeof node.closest === 'function' ? node.closest('.of-page') : null
     if (page) page.scrollTop = 0
+    setRatio(0)
+    ratioRef.current = 0
+    lastSavedRef.current = -1
   }, [id])
 
   // A new article starts with no term peek open.
   useEffect(() => {
     setTermId(null)
   }, [id])
+
+  // Restore the saved reading position once the article body has rendered.
+  useEffect(() => {
+    if (!article) return undefined
+    const node = rootRef.current
+    const page = node && typeof node.closest === 'function' ? node.closest('.of-page') : null
+    if (!page) return undefined
+    const saved = loadPersonal().progress[id]
+    const target = saved && typeof saved.ratio === 'number' ? Math.max(0, Math.min(1, saved.ratio)) : 0
+    if (target <= 0.02) return undefined
+    const apply = () => {
+      const max = page.scrollHeight - page.clientHeight
+      if (max > 4) page.scrollTop = target * max
+    }
+    const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(apply) : 0
+    return () => {
+      if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+    }
+  }, [article, id])
+
+  // Track scroll inside the page container; throttle writes so scrolling a
+  // long read does not hit localStorage dozens of times per second.
+  useEffect(() => {
+    if (!article) return undefined
+    const node = rootRef.current
+    const page = node && typeof node.closest === 'function' ? node.closest('.of-page') : null
+    if (!page) return undefined
+    let disposed = false
+    const save = (force) => {
+      if (disposed) return
+      const value = ratioRef.current
+      if (!force && Math.abs(value - lastSavedRef.current) < 0.01) return
+      if (force && Math.abs(value - lastSavedRef.current) < 0.002) return
+      lastSavedRef.current = value
+      updatePersonal((state) => recordArticleProgress(state, id, value, Date.now()))
+    }
+    const flush = () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      save(true)
+    }
+    const onScroll = () => {
+      const value = readingRatio(page)
+      ratioRef.current = value
+      setRatio(value)
+      if (saveTimerRef.current) return
+      saveTimerRef.current = setTimeout(() => {
+        saveTimerRef.current = null
+        save(false)
+      }, 600)
+    }
+    page.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('pagehide', flush)
+    return () => {
+      page.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pagehide', flush)
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      save(true)
+      disposed = true
+    }
+  }, [article, id])
+
+  const bookmarked = !!(personal && personal.bookmarks && personal.bookmarks.articles.includes(id))
 
   const phase = article ? 'ready' : error ? 'error' : 'loading'
   const readMinutes = article ? Number(article.readMinutes) : 0
@@ -116,6 +200,11 @@ export function ArticleView(props) {
         ? h(
             'div',
             null,
+            h(
+              'div',
+              { className: 'of-read-progress', 'aria-hidden': true },
+              h('span', { style: { width: Math.round(ratio * 100) + '%' } }),
+            ),
             h('h1', { className: 'of-article-title' }, article.title || id),
             article.dek ? h('p', { className: 'of-article-dek' }, article.dek) : null,
             h(
@@ -127,6 +216,18 @@ export function ArticleView(props) {
                 ? h(DifficultyDots, { value: difficulty, label: t('academy.difficulty', { n: difficulty }) })
                 : null,
               asOf ? h('span', { className: 'of-meta' }, t('academy.dataAsOf', { date: asOf })) : null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'of-article-bookmark',
+                  'data-on': bookmarked ? 'true' : 'false',
+                  'aria-pressed': bookmarked ? 'true' : 'false',
+                  title: t(bookmarked ? 'bookmark.remove' : 'bookmark.add'),
+                  onClick: () => updatePersonal((state) => toggleBookmark(state, 'articles', id)),
+                },
+                (bookmarked ? '★ ' : '☆ ') + t(bookmarked ? 'bookmark.saved' : 'bookmark.save'),
+              ),
             ),
             points.length > 0
               ? h(

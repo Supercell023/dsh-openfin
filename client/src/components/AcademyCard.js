@@ -15,25 +15,60 @@ export function AcademyCard(props) {
   const index = typeof props.index === 'number' ? props.index : 0
   const readMinutes = Number(article.readMinutes)
   const difficulty = Number(article.difficulty)
+  const progress = Math.max(0, Math.min(1, Number(props.progress) || 0))
+  const percent = Math.round(progress * 100)
   return h(
-    'button',
+    'div',
     {
-      type: 'button',
-      className: 'of-acard of-stagger',
-      // Cap the stagger so a filtered list never waits on a long delay chain.
-      style: { '--i': String(Math.min(index, 6)) },
-      onClick: () => props.onOpen(article.id),
+      className: 'of-acard-wrap',
     },
-    h('span', { className: 'of-acard-title' }, article.title || article.id),
-    article.dek ? h('span', { className: 'of-acard-dek' }, article.dek) : null,
     h(
-      'span',
-      { className: 'of-acard-meta' },
-      article.tag ? h(Tag, null, article.tag) : null,
-      readMinutes > 0 ? h('span', { className: 'of-meta' }, t('academy.readMinutes', { n: readMinutes })) : null,
-      difficulty > 0
-        ? h(DifficultyDots, { value: difficulty, label: t('academy.difficulty', { n: difficulty }) })
+      'button',
+      {
+        type: 'button',
+        className: 'of-acard of-stagger',
+        // Cap the stagger so a filtered list never waits on a long delay chain.
+        style: { '--i': String(Math.min(index, 6)) },
+        onClick: () => props.onOpen(article.id),
+      },
+      h('span', { className: 'of-acard-title' }, article.title || article.id),
+      article.dek ? h('span', { className: 'of-acard-dek' }, article.dek) : null,
+      h(
+        'span',
+        { className: 'of-acard-meta' },
+        article.tag ? h(Tag, null, article.tag) : null,
+        readMinutes > 0 ? h('span', { className: 'of-meta' }, t('academy.readMinutes', { n: readMinutes })) : null,
+        difficulty > 0
+          ? h(DifficultyDots, { value: difficulty, label: t('academy.difficulty', { n: difficulty }) })
+          : null,
+        percent >= 90
+          ? h('span', { className: 'of-acard-read' }, t('academy.readDone'))
+          : percent > 0
+            ? h('span', { className: 'of-acard-progress-label' }, t('academy.progress', { n: percent }))
+            : null,
+      ),
+      percent > 0
+        ? h(
+            'span',
+            { className: 'of-acard-progress', 'aria-hidden': true },
+            h('span', { style: { width: percent + '%' } }),
+          )
         : null,
     ),
+    props.onBookmark
+      ? h(
+          'button',
+          {
+            type: 'button',
+            className: 'of-acard-bookmark',
+            'data-on': props.bookmarked ? 'true' : 'false',
+            'aria-pressed': props.bookmarked ? 'true' : 'false',
+            title: t(props.bookmarked ? 'bookmark.remove' : 'bookmark.add'),
+            'aria-label': t(props.bookmarked ? 'bookmark.remove' : 'bookmark.add'),
+            onClick: () => props.onBookmark(),
+          },
+          props.bookmarked ? '★' : '☆',
+        )
+      : null,
   )
 }

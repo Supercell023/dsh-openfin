@@ -78,6 +78,10 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2))
 const configPath = typeof args['openfin-config'] === 'string' ? args['openfin-config'] : ''
 const windowConfigPath = typeof args['openfin-window'] === 'string' ? args['openfin-window'] : ''
+// Bounds/panic/shortcut state owned by the helper. Older Host builds only pass
+// --openfin-window, so fall back to the shared file in that case.
+const windowStatePath =
+  typeof args['openfin-window-state'] === 'string' ? args['openfin-window-state'] : windowConfigPath
 const hostOrigin = typeof args['openfin-host'] === 'string' ? args['openfin-host'].replace(/\/+$/, '') : ''
 const parentPid = Number.parseInt(String(args['openfin-parent-pid'] ?? ''), 10)
 const capturePath = typeof args['openfin-capture'] === 'string' ? args['openfin-capture'] : ''
@@ -202,7 +206,7 @@ function clampBounds(bounds) {
 }
 
 function savedBounds() {
-  const state = readJson(windowConfigPath, null)
+  const state = readJson(windowStatePath, null) ?? readJson(windowConfigPath, null)
   const bounds = state && state.bounds
   if (!bounds) return null
   if (![bounds.x, bounds.y, bounds.width, bounds.height].every((value) => Number.isFinite(value))) return null
@@ -210,14 +214,14 @@ function savedBounds() {
 }
 
 function saveBoundsSoon() {
-  if (windowConfigPath === '') return
+  if (windowStatePath === '') return
   if (saveTimer !== null) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     saveTimer = null
     if (win === null || win.isDestroyed()) return
     const bounds = win.getBounds()
-    const state = readJson(windowConfigPath, {})
-    writeJson(windowConfigPath, { ...state, bounds })
+    const state = readJson(windowStatePath, {})
+    writeJson(windowStatePath, { ...state, bounds })
   }, SAVE_DEBOUNCE_MS)
   if (typeof saveTimer.unref === 'function') saveTimer.unref()
 }
@@ -306,9 +310,9 @@ async function fetchSnapshot() {
 }
 
 function writeWindowState(patch) {
-  if (windowConfigPath === '') return
-  const state = readJson(windowConfigPath, {})
-  writeJson(windowConfigPath, { ...state, ...patch })
+  if (windowStatePath === '') return
+  const state = readJson(windowStatePath, {})
+  writeJson(windowStatePath, { ...state, ...patch })
 }
 
 /** Hide or show the window. The boss key and the Host's panic fallback both use this. */

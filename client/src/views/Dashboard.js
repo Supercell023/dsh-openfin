@@ -13,10 +13,11 @@ import { MoversList, NewsList, SectorPanel } from '../components/MarketLists.js'
  *
  * @param {{ t: Function, snapshot: any, loading: boolean, error: string | null, onRetry: Function }} props
  */
-export function Dashboard({ t, snapshot, loading, error, onRetry }) {
+export function Dashboard({ t, snapshot, loading, error, onRetry, focusSector }) {
   const [sector, setSector] = useState(null)
   const [sectorLoading, setSectorLoading] = useState(false)
   const sectorRequest = useRef(null)
+  const heatCard = useRef(null)
 
   const clearSector = useCallback(() => {
     if (sectorRequest.current) sectorRequest.current.abort()
@@ -57,6 +58,16 @@ export function Dashboard({ t, snapshot, loading, error, onRetry }) {
   useEffect(() => () => {
     if (sectorRequest.current) sectorRequest.current.abort()
   }, [])
+
+  // Global search can jump straight to a sector: open its inline panel and
+  // bring the heatmap into view, even if the board is not in the latest feed.
+  useEffect(() => {
+    if (!focusSector || !focusSector.board) return
+    selectSector(focusSector.board)
+    if (heatCard.current && typeof heatCard.current.scrollIntoView === 'function') {
+      heatCard.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [focusSector, selectSector])
 
   if (!snapshot && loading) return h(DashboardSkeleton, { t })
   if (!snapshot && error) {
@@ -116,7 +127,7 @@ export function Dashboard({ t, snapshot, loading, error, onRetry }) {
         { className: 'of-grid of-grid-main' },
         h(
           'div',
-          { className: 'of-card of-heat-card of-fade-in' },
+          { className: 'of-card of-heat-card of-fade-in', ref: heatCard },
           h(
             'div',
             { className: 'of-heat-top' },

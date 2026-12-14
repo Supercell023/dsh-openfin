@@ -1,5 +1,70 @@
 # Changelog
 
+## 0.7.0 — 2026-12-14
+
+Second community-fork release. Keeps everything from 0.6.0 and adds a Personal
+workspace, global search, news metadata, a persistent snapshot cache and
+another pass over HUD lifecycle, persistence and accessibility.
+
+### Added
+
+- **Personal tab** (`我的`): a six-slot watchlist shared with the floating HUD
+  (built-in or any searched A-share/HK/US instrument, 20 s quotes), above/below
+  **price alerts** (20 s evaluation, browser notification + in-page toast +
+  alert log, re-arms only after leaving the threshold), a **paper portfolio**
+  with live value and P&L (missing quotes flagged, never treated as zero),
+  **reading progress/bookmarks** for articles and glossary terms, and JSON /
+  CSV export. Personal state lives in browser `localStorage` only.
+- **Global search** (`Ctrl+K` or the header button): instruments via the
+  host's `/api/hud/search`, plus sectors, academy articles and glossary terms
+  filtered client-side. Results can add a symbol to the watchlist, open a
+  sector in the market heatmap, jump to an article, or open/focus a glossary
+  term.
+- **Academy/glossary reading tools**: a "continue reading" card, per-article
+  progress bars, scroll-position memory and bookmarks; glossary A–Z letter
+  index, bookmarks-only filter, category state and focused-term scroll.
+- **News topics and rule-based sentiment**: topic chips (policy, market,
+  tech, company, global), per-item tags, a digest row with bullish/bearish
+  counts. These are deterministic keyword rules (`client/src/news-topics.js`),
+  not model output.
+- **Persistent snapshot cache** (`lib/persist.js`): the host cache is saved to
+  `$DSH_HOME/dsh-openfin/snapshot-cache.json` at most every 15 s, restored at
+  boot, and entries older than 24 h are ignored. Loading/saving is best-effort
+  and never blocks plugin startup.
+- New unit tests: personal-data validation, alert evaluation/re-arm/log,
+  portfolio valuation/CSV escaping, reading progress/bookmarks, news topic and
+  sentiment rules, and cache persistence load/save/expiry/corruption.
+
+### Fixed
+
+- **Desktop HUD start/stop races**: starting while a stop was pending could
+  leave a zombie helper; `stop()` now waits for the child to exit (with a
+  forced-kill escape hatch), only the current process handle can mutate state,
+  and `dispose()` returns the stop promise so the effect waits for cleanup.
+- **Helper bounds could clobber Host commands**: window bounds now go to
+  `hud-window-state.json` while the Host writes recenter/panic commands to
+  `hud-window.json`; the old combined file is still read as a fallback.
+- **HUD config writes could be lost** on rapid toggles or a closing tab:
+  pending patches are reconciled against host updates, pagehide/visibility
+  flushes use keep-alive requests, failed syncs retry with backoff, and a
+  newer host value no longer overwrites an unsent local patch.
+- **Boss key inside the embedded terminal**: the same-origin OpenFinLens
+  iframe now forwards the panic shortcut (`dsh-openfin:panic-toggle`) from its
+  own document, so `Ctrl+Shift+H` works there too.
+- **Heatmap and tabs accessibility**: heatmap cells expose pressed state with
+  a label; tabs support arrow/Home/End navigation with roving `tabIndex` and
+  `aria-controls`; heat labels use a contrast-checked ink in dark mode.
+
+### Changed
+
+- `engines.node` is now `>=22`; the CI workflow runs a Node 22/24 matrix and
+  still verifies the committed client artifact matches the sources.
+- `scripts/sync-lens.mjs` validates the upstream tree first, builds the new
+  vendored copy in a staging directory and swaps it in with a backup, instead
+  of deleting `lens/` before it knows the copy can succeed.
+- Version declarations, README install snippets and the outbound user agent
+  are now 0.7.0.
+
 ## 0.6.0 — 2026-12-14
 
 Community fork maintained by Supercell023: first release adapted to DeepSeek

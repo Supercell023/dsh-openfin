@@ -1,5 +1,6 @@
-import { createElement as h, useState } from 'react'
+import { createElement as h, useMemo, useState } from 'react'
 import { fmtCompact, fmtPct, fmtPrice, signClass } from '../format.js'
+import { NEWS_TOPIC_IDS, analyzeNews, topicLabelKey } from '../news-topics.js'
 
 /**
  * Gainers / losers / most-active A-share list with a compact tab switch.
@@ -82,7 +83,12 @@ function safeNewsHref(value) {
 
 /** News headline list; items open in a new tab. */
 export function NewsList({ news, t, limit = 8 }) {
-  const items = Array.isArray(news) ? news.slice(0, limit) : []
+  const [topic, setTopic] = useState('all')
+  const analysis = useMemo(() => analyzeNews(news), [news])
+  const items = analysis.withMeta
+    .filter((entry) => topic === 'all' || entry.topic === topic)
+    .slice(0, limit)
+  const topics = NEWS_TOPIC_IDS.filter((id) => id === 'all' || analysis.topics[id] > 0)
   return h(
     'div',
     null,
@@ -92,12 +98,43 @@ export function NewsList({ news, t, limit = 8 }) {
       h('h3', { className: 'of-section-title' }, t('market.news')),
       h('span', { className: 'of-section-hint' }, t('market.newsHint')),
     ),
+    analysis.withMeta.length > 0
+      ? h(
+          'div',
+          { className: 'of-news-digest' },
+          h('span', { className: 'of-news-sentiment is-positive' }, '▲ ' + t('news.sentiment.positive') + ' ' + analysis.sentiments.positive),
+          h('span', { className: 'of-news-sentiment is-negative' }, '▼ ' + t('news.sentiment.negative') + ' ' + analysis.sentiments.negative),
+          h('span', { className: 'of-news-sentiment is-neutral' }, '● ' + t('news.sentiment.neutral') + ' ' + analysis.sentiments.neutral),
+          h('span', { className: 'of-news-digest-note' }, t('news.ruleHint')),
+        )
+      : null,
+    analysis.withMeta.length > 0
+      ? h(
+          'div',
+          { className: 'of-news-topics', role: 'group', 'aria-label': t('news.topics.label') },
+          topics.map((id) =>
+            h(
+              'button',
+              {
+                key: id,
+                type: 'button',
+                className: 'of-chip of-chip-btn',
+                'data-tone': topic === id ? 'brand' : undefined,
+                'aria-pressed': topic === id ? 'true' : 'false',
+                onClick: () => setTopic(id),
+              },
+              t(topicLabelKey(id)) + (id === 'all' ? '' : ' ' + (analysis.topics[id] || 0)),
+            ),
+          ),
+        )
+      : null,
     items.length === 0
       ? h('div', { className: 'of-empty', style: { padding: '14px 18px' } }, t('empty'))
       : h(
           'div',
           { className: 'of-news' },
-          items.map((item) => {
+          items.map((entry) => {
+            const item = entry.item
             const href = safeNewsHref(item.url)
             const props = { key: item.id, className: 'of-news-item' }
             if (href !== null) {
@@ -109,7 +146,21 @@ export function NewsList({ news, t, limit = 8 }) {
               href !== null ? 'a' : 'div',
               props,
               h('div', { className: 'of-news-time' }, item.time || ''),
-              h('div', { className: 'of-news-title' }, item.title),
+              h(
+                'div',
+                { className: 'of-news-title' },
+                item.title,
+                h(
+                  'span',
+                  { className: 'of-news-tags' },
+                  h('span', { className: 'of-news-tag' }, t(topicLabelKey(entry.topic))),
+                  h(
+                    'span',
+                    { className: 'of-news-sentiment is-' + entry.sentiment },
+                    t('news.sentiment.' + entry.sentiment),
+                  ),
+                ),
+              ),
             )
           }),
         ),
