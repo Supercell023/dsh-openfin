@@ -39,7 +39,7 @@ import { execFileSync } from 'node:child_process'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DEFAULT_ACADEMY = resolve(ROOT, '..', 'openfin', 'openfin-academy')
 const DEFAULT_LENS = resolve(ROOT, '..', 'openfin', 'openfinlens')
-const UA = 'dsh-openfin/0.1 (+https://github.com/5777-wq/dsh-openfin)'
+const UA = 'dsh-openfin/0.6.0 (+https://github.com/Supercell023/dsh-openfin)'
 
 const REPO = {
   academy: '5777-wq/openfin-academy',

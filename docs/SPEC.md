@@ -136,7 +136,7 @@ player 机构与人物, risk 风险与交易, tech 技术指标), in source disp
 | File | Part | Notes |
 |---|---|---|
 | `index.js` | Host | `apply(ctx)`, `inject = ['webServer']`, registers the route prefix inside `ctx.effect` |
-| `lib/upstream.js` | Host | `fetchJson(url, { timeoutMs, headers })`, retry once, UA string `dsh-openfin/0.1 (+https://github.com/5777-wq/dsh-openfin)` |
+| `lib/upstream.js` | Host | `fetchJson(url, { timeoutMs, headers })`, retry once, UA string `dsh-openfin/0.6.0 (+https://github.com/Supercell023/dsh-openfin)` |
 | `lib/cache.js` | Host | `memo(key, ttlMs, loader)` + in-flight dedupe + `peek(key)` for stale fallback |
 | `lib/quotes.js` | Host | eastmoney `ulist.np/get` + `trends2/get`; binance/okx/coingecko fallback chain for crypto |
 | `lib/boards.js` | Host | eastmoney `clist/get` (`fs=m:90+t:2`), sector constituents (`fs=b:<code>`) |

@@ -88,6 +88,22 @@ test('clear during an in-flight load does not resurrect data', async () => {
   assert.equal(cache.peek('k'), undefined)
 })
 
+test('remove during an in-flight load does not resurrect the removed key', async () => {
+  const cache = createCache()
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const pending = cache.memo('k', 1_000, async () => {
+    await gate
+    return 'late'
+  })
+  cache.remove('k')
+  release()
+  assert.equal(await pending, 'late')
+  assert.equal(cache.peek('k'), undefined)
+})
+
 test('default cache exports the module-level memo/peek aliases', async () => {
   defaultCache.clear()
   const cache = createCache()

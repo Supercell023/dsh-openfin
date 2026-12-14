@@ -59,8 +59,14 @@ function stubFetch() {
 function fakeContext() {
   const routes = []
   const disposers = []
+  const injections = []
+  const tools = []
+  const commands = []
   return {
     routes,
+    injections,
+    tools,
+    commands,
     ctx: {
       effect(fn, label) {
         const dispose = fn()
@@ -73,6 +79,17 @@ function fakeContext() {
           return () => {}
         },
         getOrigin: () => 'http://127.0.0.1:1',
+      },
+      // The optional DSH 0.3+ registries. `inject(deps, callback)` mirrors
+      // Cordis: the callback runs with a scope that has the requested service.
+      inject(deps, callback) {
+        injections.push(deps)
+        const scope = {
+          tools: { register(tool) { tools.push(tool); return () => {} } },
+          commands: { register(command) { commands.push(command); return () => {} } },
+        }
+        for (const dep of deps) assert.ok(scope[dep], `unexpected optional service ${dep}`)
+        callback(scope)
       },
       logger: { info() {}, warn() {} },
     },
@@ -123,7 +140,7 @@ test('apply wires every route and the HUD reuses the snapshot quotes cache', asy
   const previousFetch = globalThis.fetch
   process.env.DSH_HOME = home
   const calls = stubFetch()
-  const { ctx, routes, disposers } = fakeContext()
+  const { ctx, routes, disposers, injections, tools, commands } = fakeContext()
 
   t.after(async () => {
     for (const dispose of disposers) {
@@ -142,6 +159,12 @@ test('apply wires every route and the HUD reuses the snapshot quotes cache', asy
   assert.equal(name, 'dsh-openfin')
   assert.deepEqual(inject, ['webServer'])
   apply(ctx)
+
+  // The tool and slash command are registered through optional services; the
+  // hard dependency list stays webServer-only for DSH 0.2.x compatibility.
+  assert.deepEqual(injections, [['tools'], ['commands']])
+  assert.deepEqual(tools.map((tool) => tool.name), ['openfin_market'])
+  assert.deepEqual(commands.map((command) => command.name), ['openfin'])
 
   assert.deepEqual(
     routes.map((route) => `${route.kind} ${route.path}`),

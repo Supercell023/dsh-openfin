@@ -14,6 +14,7 @@ import { afterEach, describe, it } from 'node:test'
 
 import {
   HUD_DEFAULTS,
+  HUD_BODY_LIMIT_BYTES,
   SYMBOL_IDS,
   createHud,
   findElectron,
@@ -424,6 +425,211 @@ describe('v0.3 custom instruments and boss key', () => {
     )
     const hud = createHud({ home, platform: 'win32', env: {}, exists: () => false, origin: 'http://127.0.0.1:1' })
     assert.deepEqual(hud.status().window, { x: 10, y: 20, width: 340, height: 235, hidden: true })
+    hud.dispose()
+  })
+})
+
+/**
+ * Drive `hud.handleNode` with a Node-like request and response.
+ * @param {ReturnType<typeof createHud>} hud
+ */
+async function callHudNode(hud, { method = 'GET', url = '/dsh-openfin/api/hud', headers = {}, body, chunkSize } = {}) {
+  const payload = body === undefined ? null : Buffer.from(body)
+  const req = {
+    method,
+    url,
+    headers,
+    async *[Symbol.asyncIterator]() {
+      if (payload === null) return
+      if (!chunkSize) {
+        yield payload
+        return
+      }
+      for (let offset = 0; offset < payload.length; offset += chunkSize) {
+        yield payload.subarray(offset, offset + chunkSize)
+      }
+    },
+  }
+  let status = 0
+  let responseHeaders = {}
+  const chunks = []
+  const res = {
+    writeHead(code, values) {
+      status = code
+      responseHeaders = values ?? {}
+    },
+    end(chunk) {
+      if (chunk !== undefined) chunks.push(Buffer.from(chunk))
+    },
+  }
+  await hud.handleNode(req, res)
+  const text = Buffer.concat(chunks).toString('utf8')
+  return { status, headers: responseHeaders, text, json: text === '' ? undefined : JSON.parse(text) }
+}
+
+describe('HUD node route browser safety', () => {
+  const ORIGIN = 'http://127.0.0.1:58123'
+  const sameOrigin = {
+    host: '127.0.0.1:58123',
+    origin: ORIGIN,
+    'sec-fetch-site': 'same-origin',
+    'content-type': 'application/json',
+  }
+  function makeHud() {
+    return createHud({ home: makeHome(), platform: 'win32', env: {}, exists: () => false, origin: ORIGIN })
+  }
+
+  it('accepts a same-origin JSON POST and changes config', async () => {
+    const hud = makeHud()
+    const response = await callHudNode(hud, {
+      method: 'POST',
+      headers: sameOrigin,
+      body: JSON.stringify({ config: { title: '测试' } }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(hud.config.title, '测试')
+    assert.equal(response.headers['content-type'], 'application/json; charset=utf-8')
+    hud.dispose()
+  })
+
+  it('accepts a non-browser client that omits Origin/Sec-Fetch but has the right Host', async () => {
+    const hud = makeHud()
+    const response = await callHudNode(hud, {
+      method: 'POST',
+      headers: { host: '127.0.0.1:58123', 'content-type': 'application/json' },
+      body: JSON.stringify({ config: { title: 'curl' } }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(hud.config.title, 'curl')
+    hud.dispose()
+  })
+
+  it('accepts loopback host aliases such as localhost for the same port', async () => {
+    const hud = makeHud()
+    const response = await callHudNode(hud, {
+      method: 'POST',
+      headers: {
+        host: 'localhost:58123',
+        origin: 'http://localhost:58123',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ config: { title: 'alias' } }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(hud.config.title, 'alias')
+    hud.dispose()
+  })
+
+  it('rejects cross-origin POSTs, null origins and cross-site fetches without changing config', async () => {
+    const hud = makeHud()
+    const before = hud.config.title
+    const body = JSON.stringify({ config: { title: 'pwned' } })
+    const cases = [
+      [{ ...sameOrigin, origin: 'http://evil.example' }, 403],
+      [{ ...sameOrigin, origin: 'null' }, 403],
+      [{ ...sameOrigin, 'sec-fetch-site': 'cross-site' }, 403],
+      [{ ...sameOrigin, 'sec-fetch-site': 'same-site' }, 403],
+    ]
+    for (const [headers, expected] of cases) {
+      const response = await callHudNode(hud, { method: 'POST', headers, body })
+      assert.equal(response.status, expected, JSON.stringify(headers))
+      assert.equal(typeof response.json.error, 'string')
+    }
+    assert.equal(hud.config.title, before)
+    assert.deepEqual(hud.status().config.title, before)
+    hud.dispose()
+  })
+
+  it('rejects a mismatched or rebinding Host even when Origin agrees with it', async () => {
+    const hud = makeHud()
+    const before = hud.config.title
+    const body = JSON.stringify({ config: { title: 'rebind' } })
+    const response = await callHudNode(hud, {
+      method: 'POST',
+      headers: {
+        host: 'evil.example:58123',
+        origin: 'http://evil.example:58123',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/json',
+      },
+      body,
+    })
+    assert.equal(response.status, 403)
+    assert.equal(response.json.error, 'host not allowed')
+    assert.equal(hud.config.title, before)
+
+    const get = await callHudNode(hud, { headers: { host: 'evil.example:58123' } })
+    assert.equal(get.status, 403)
+    hud.dispose()
+  })
+
+  it('requires application/json for POST bodies', async () => {
+    const hud = makeHud()
+    for (const contentType of [undefined, 'text/plain', 'application/x-www-form-urlencoded']) {
+      const headers = { ...sameOrigin }
+      if (contentType === undefined) delete headers['content-type']
+      else headers['content-type'] = contentType
+      const response = await callHudNode(hud, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ config: { title: 'nope' } }),
+      })
+      assert.equal(response.status, 415)
+    }
+    hud.dispose()
+  })
+
+  it('accepts a JSON content type with a charset parameter', async () => {
+    const hud = makeHud()
+    const response = await callHudNode(hud, {
+      method: 'POST',
+      headers: { ...sameOrigin, 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ config: { title: 'charset' } }),
+    })
+    assert.equal(response.status, 200)
+    hud.dispose()
+  })
+
+  it('enforces the body limit for declared and streamed bodies', async () => {
+    const hud = makeHud()
+    const big = 'x'.repeat(HUD_BODY_LIMIT_BYTES + 1)
+    const declared = await callHudNode(hud, {
+      method: 'POST',
+      headers: { ...sameOrigin, 'content-length': String(HUD_BODY_LIMIT_BYTES + 1) },
+      body: '{}',
+    })
+    assert.equal(declared.status, 413)
+
+    const streamed = await callHudNode(hud, {
+      method: 'POST',
+      headers: sameOrigin,
+      body: big,
+      chunkSize: 1024,
+    })
+    assert.equal(streamed.status, 413)
+    assert.equal(hud.config.title, 'OpenFin')
+    hud.dispose()
+  })
+
+  it('serves same-origin GET/HEAD and rejects missing/wrong Host when an origin is known', async () => {
+    const hud = makeHud()
+    const ok = await callHudNode(hud, { headers: { host: '127.0.0.1:58123', 'sec-fetch-site': 'none' } })
+    assert.equal(ok.status, 200)
+    assert.equal(typeof ok.json.config, 'object')
+
+    const wrongPort = await callHudNode(hud, { headers: { host: '127.0.0.1:9999' } })
+    assert.equal(wrongPort.status, 403)
+
+    const getOrigin = await callHudNode(hud, {
+      headers: { host: '127.0.0.1:58123', origin: 'http://127.0.0.1:58123', 'sec-fetch-site': 'same-origin' },
+    })
+    assert.equal(getOrigin.status, 200)
+
+    const foreignGet = await callHudNode(hud, {
+      headers: { host: '127.0.0.1:58123', origin: 'http://evil.example', 'sec-fetch-site': 'cross-site' },
+    })
+    assert.equal(foreignGet.status, 403)
     hud.dispose()
   })
 })

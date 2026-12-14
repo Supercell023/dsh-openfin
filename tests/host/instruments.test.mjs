@@ -176,6 +176,14 @@ describe('createInstruments.search', () => {
     assert.equal(calls.filter((url) => url.includes('searchapi')).length, 1)
   })
 
+  it('falls back to the default limit when limit is not a number', async () => {
+    const { instruments, calls } = makeInstruments()
+    const result = await instruments.search('茅台', { limit: Number.NaN })
+    assert.equal(result.results.length, 3)
+    assert.equal(calls.length, 1)
+    assert.ok(!calls[0].includes('NaN'), calls[0])
+  })
+
   it('surfaces an upstream failure instead of inventing results', async () => {
     const { instruments } = makeInstruments({
       fetchJson: async () => {

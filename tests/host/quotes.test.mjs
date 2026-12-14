@@ -169,6 +169,24 @@ test('crypto falls back to OKX when Binance fails', async () => {
   assert.equal(crypto[0].price, 73259)
 })
 
+test('crypto falls back to OKX when Binance answers with an empty payload', async () => {
+  const fetchJson = routedFetchJson([
+    ['ulist.np/get', ulist],
+    ['binance.com/api/v3/ticker/24hr', []],
+    ['binance.com/api/v3/klines', binanceKlines],
+    ['okx.com/api/v5/market/ticker?instId=BTC-USDT', okxBtc],
+    ['okx.com/api/v5/market/ticker?instId=ETH-USDT', okxEth],
+    ['trends2/get', trend],
+  ])
+  const list = await createQuotes({ fetchJson, cache: createCache(), sparkWaitMs: 100 }).load()
+  const crypto = list.filter((quote) => quote.kind === 'crypto')
+  assert.deepEqual(
+    crypto.map((quote) => quote.id),
+    ['btc', 'eth'],
+  )
+  assert.equal(crypto[0].price, 73259)
+})
+
 test('crypto falls back to CoinGecko when Binance and OKX fail', async () => {
   const fetchJson = routedFetchJson([
     ['ulist.np/get', ulist],

@@ -38,6 +38,7 @@ import { createRouter, ROUTE_PREFIX } from './lib/routes.js'
 import { createHud } from './lib/hud.js'
 import { createInstruments } from './lib/instruments.js'
 import { createLens, LENS_PREFIX } from './lib/lens.js'
+import { createMarketCommand, createMarketTool } from './lib/agent.js'
 
 export const name = 'dsh-openfin'
 
@@ -143,5 +144,22 @@ export function apply(ctx) {
       },
       'dsh-openfin: hud restore',
     )
+  }
+
+  // Optional DSH 0.3+ surfaces over the same cached snapshot: an agent tool
+  // (`openfin_market`) and a human slash command (`/openfin`). `tools` and
+  // `commands` are deliberately NOT in the top-level `inject` list: a DSH
+  // 0.2.x host has no such services, and a missing optional service must not
+  // stop the routes above from loading. `ctx.inject` keeps each optional
+  // child pending until its service exists, and the raw ToolDefinition in
+  // lib/agent.js avoids importing `@deepseek-ai/*` packages that are not
+  // resolvable from a locally linked plugin.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['tools'], (scope) => {
+      scope.tools.register(createMarketTool({ snapshot }))
+    })
+    ctx.inject(['commands'], (scope) => {
+      scope.commands.register(createMarketCommand({ snapshot }))
+    })
   }
 }

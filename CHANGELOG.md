@@ -1,15 +1,90 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-14
+
+Community fork maintained by Supercell023: first release adapted to DeepSeek
+Harness 0.3, with an agent-facing market tool, a slash command and a hardening
+pass over the floating HUD and the local API.
+
+### Compatibility
+
+- `engines.dsh` is now `>=0.2.2-rc.1 <0.4.0-0` (was `<0.3.0-0`). Verified on
+  **0.3.0-rc.2** from an isolated profile: page load, all tabs, HUD settings,
+  an end-to-end `/openfin` command run and real registration + execution of
+  `openfin_market` through the host tool registry (`ctx.tools.execute`, with
+  an AbortSignal) returning the typed value and text render. The desktop
+  helper's Electron runtime was not re-tested there. `0.2.2-rc.1` remains the
+  baseline of the upstream 0.5.0 release; earlier versions were not re-tested.
+- Package metadata (`repository`, `homepage`, `bugs`, `contributors`) and the
+  README install instructions now point at `Supercell023/dsh-openfin`; the
+  upstream attribution and links to the sibling content projects are kept.
+- The outbound user agent is `dsh-openfin/0.6.0 (+https://github.com/Supercell023/dsh-openfin)`.
+
+### Added
+
+- **`openfin_market` agent tool** (DSH 0.3+): the model can read the same
+  cached dashboard snapshot (11 global quotes, A-share sector breadth, top
+  movers, news) with `sections` and `limit` arguments. Read-only, with a typed
+  canonical output and a compact text render. Registered through the optional
+  `tools` service, so hosts without it still load the rest of the plugin.
+- **`/openfin` slash command** (DSH 0.3+): `/openfin [all|quotes|breadth|movers|news] [1-10]`
+  renders a Chinese Markdown summary straight back to the user without
+  entering the model context. Registered through the optional `commands`
+  service; both surfaces share the dashboard cache.
+- Tests for the tool/command helpers, the optional registration wiring, HUD
+  request admission (same-origin, DNS rebinding, content type, body limits),
+  cache removal generation, empty Binance payload fallback and non-numeric
+  search limits.
 
 ### Fixed
 
+- **Desktop HUD `hoverFull` did nothing**: `applyOpacity` returned `config.opacity`
+  in both branches and `setHovering` never used the flag. Hovering a desktop
+  HUD with "restore full opacity on hover" now really goes to 100% (helper
+  restarts or reloads for the fix to take effect).
+- **HUD settings sheet kept stealing focus**: the focus/keyboard effect
+  depended on an `onClose` function recreated on every parent render, so it
+  re-ran, focused the sheet and restored focus to a stale opener while the
+  user was tabbing through controls. `onClose` is now held in a ref and the
+  effect runs once per opening; Escape still closes.
+- **Keyboard focus faded the inline HUD**: the card now treats focus-within as
+  active (same as hover), and key presses reset the idle timer.
+- **Desktop switch could lie**: if the host rejected `{ desktop: true }` (no
+  Electron, spawn failure), the switch stayed on in the UI. The toggle now
+  rolls back to the host truth and re-syncs the remaining patch.
+- **"Open dashboard" from the HUD could land on the Terminal tab**: it now
+  targets the Market tab through a dedicated event and remembers it for the
+  next mount.
+- **Crypto quotes vanished when Binance answered 200 with an empty/unparseable
+  payload**: it was cached as "no crypto" for 30 s; an empty result now falls
+  through to the OKX → CoinGecko → cache chain like any other failure.
+- **Custom HUD instruments could time out on the helper's 8 s budget**: the
+  quote and sparkline are now fetched in parallel instead of one after the
+  other. A non-numeric `limit` in `/api/hud/search` no longer becomes `NaN`
+  and bypasses the memo key.
+- **`cache.remove(key)` could be undone by an in-flight loader**: removal now
+  bumps the same generation guard `clear()` uses, so a pre-removal load
+  cannot write the removed value back.
+- **News headlines are only rendered as links for http(s) URLs**; any other
+  scheme (or an unparsable URL) is shown as plain text.
 - The prediction-market list (`#pmList`) carries the `.news-list` class for the
   shared list styling, so it inherited the news timeline's 1px rail
   (`.news-list::before`, `left:26px`). On the prediction list there are no
   timeline items to connect, so the rail drew a stray hairline across the
   cards, the "收起" button and the next section heading. `lens/dsh-embed.js`
   now hides it for that list only; the news timeline keeps its rail.
+
+### Security
+
+- **The HUD's local route is now protected against cross-site requests and
+  DNS rebinding.** `POST /dsh-openfin/api/hud` changes persistent config and
+  can spawn the Electron helper; it previously accepted any non-GET request
+  from any page the browser would let reach localhost. The node adapter now
+  checks `Host` against the allowed origin (including loopback aliases at the
+  same port), matches `Origin` and `Sec-Fetch-Site`, requires
+  `application/json` for POST (415 otherwise), limits the body to 64 KiB
+  (413, declared or streamed) and never invents a content type. Rejections
+  and the existing JSON responses carry `no-store` and `nosniff`.
 
 ### Changed
 

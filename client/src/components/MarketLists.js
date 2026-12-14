@@ -68,6 +68,18 @@ export function MoversList({ movers, t }) {
   )
 }
 
+// The endpoint normalizes links to https, but this is untrusted upstream data:
+// only ever render an http(s) URL as a link (never javascript:, data: ...).
+function safeNewsHref(value) {
+  if (typeof value !== 'string' || value.trim() === '') return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
 /** News headline list; items open in a new tab. */
 export function NewsList({ news, t, limit = 8 }) {
   const items = Array.isArray(news) ? news.slice(0, limit) : []
@@ -85,20 +97,21 @@ export function NewsList({ news, t, limit = 8 }) {
       : h(
           'div',
           { className: 'of-news' },
-          items.map((item) =>
-            h(
-              'a',
-              {
-                key: item.id,
-                className: 'of-news-item',
-                href: item.url,
-                target: '_blank',
-                rel: 'noreferrer noopener',
-              },
+          items.map((item) => {
+            const href = safeNewsHref(item.url)
+            const props = { key: item.id, className: 'of-news-item' }
+            if (href !== null) {
+              props.href = href
+              props.target = '_blank'
+              props.rel = 'noreferrer noopener'
+            }
+            return h(
+              href !== null ? 'a' : 'div',
+              props,
               h('div', { className: 'of-news-time' }, item.time || ''),
               h('div', { className: 'of-news-title' }, item.title),
-            ),
-          ),
+            )
+          }),
         ),
   )
 }

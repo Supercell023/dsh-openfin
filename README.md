@@ -2,11 +2,12 @@
 
 [English](README.en.md) | 中文
 
-[![ci](https://github.com/5777-wq/dsh-openfin/actions/workflows/ci.yml/badge.svg)](https://github.com/5777-wq/dsh-openfin/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/dsh-openfin?label=npm)](https://www.npmjs.com/package/dsh-openfin)
+[![ci](https://github.com/Supercell023/dsh-openfin/actions/workflows/ci.yml/badge.svg)](https://github.com/Supercell023/dsh-openfin/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 
 > 装进 DeepSeek Harness 的金融看板与白话学院：A股/港股/美股/商品/加密行情、行业热力图、异动榜、财经快讯，加上 25 篇白话金融文章与 293 条金融词典，全部作为 **DSH 里的一个原生页面**（不是 iframe，不是外链）。
+
+> **这是 [5777-wq/dsh-openfin](https://github.com/5777-wq/dsh-openfin) 的社区 fork（v0.6.0，由 Supercell023 维护）**：适配 DSH 0.3.x，新增 `openfin_market` 工具与 `/openfin` 命令，并修复/加固了一批交互与安全问题。上游原版仍在原仓库发布。
 
 ![行情页](docs/screenshots/market.jpg)
 
@@ -62,39 +63,44 @@ OpenFin 把两块东西放进同一个 DSH 页面：
 
 设置会记住（页面内配置与桌面窗共用一份），行情每 30 秒刷新一次；页面隐藏时暂停。
 
+## 给 AI 用的行情入口（DSH 0.3+）
+
+插件通过 DSH 的可选服务额外注册了两个入口（缺服务时自动跳过，不影响页面）：
+
+- **工具 `openfin_market`**：在对话里问「今天大盘怎么样」时，模型可以读取与行情页**同一份缓存**的快照：11 个全球标的、A 股板块涨跌家数、涨跌幅/成交额榜、财经快讯。参数 `sections`（`quotes` / `breadth` / `movers` / `news` 的子集，默认全部）与 `limit`（1–10，默认 3，作用于异动榜与快讯）。只读、不下单，结果带 `asOf` / `stale` / `parts` 供模型说明时效与缺失。
+- **斜杠命令 `/openfin`**：`/openfin [all|quotes|breadth|movers|news] [1-10]`，直接显示中文 Markdown 摘要，不经过模型。例如 `/openfin movers 5`。
+
 ## 安装
 
-> 已收录在 [DSH 插件市场](https://awesome-dsh-plugin.com/p/5777-wq/dsh-openfin/)（awesome-dsh-plugin，分类 UI Enhancements）。装了 [dsh-market](https://github.com/dsh-market/dsh-market) 的话，**设置 → 插件 → 市场** 里搜 `OpenFin` 就能一键装。
-
-**npm**（已发布，最省事）：
-
-```sh
-dsh plugin --profile web add dsh-openfin
-```
+> 本 fork **未上架插件市场、也未发布到 npm**，请从下面的 GitHub 地址安装。原版（0.5.x / DSH 0.2.x）见 [插件市场页面](https://awesome-dsh-plugin.com/p/5777-wq/dsh-openfin/)。
 
 **桌面端**：打开 **插件** 页 → 右上 **+ 安装** → 粘贴
 
 ```text
-github:5777-wq/dsh-openfin
+github:Supercell023/dsh-openfin
 ```
 
-**`dsh web`**：
+**`dsh web` / 命令行**：
 
 ```sh
-dsh plugin --profile web add github:5777-wq/dsh-openfin
+dsh plugin --profile web add github:Supercell023/dsh-openfin
 ```
 
-**预构建 tarball**（无需构建、无需 `allowBuilds`）：
+`--profile web` 换成你实际使用的 profile 名。
+
+**从本地源码安装**（开发时）：
 
 ```sh
-dsh plugin --profile web add https://github.com/5777-wq/dsh-openfin/releases/latest/download/dsh-openfin.tgz
+npm install && npm run build && npm test
+npm pack                                  # 生成 dsh-openfin-0.6.0.tgz
+dsh plugin --profile offtest add ./dsh-openfin-0.6.0.tgz
 ```
 
 装完刷新页面，在侧边栏点 **OpenFin**；若侧边栏没有出现，重启一次 DSH。
 
 ## 需要什么
 
-- DeepSeek Harness **0.2.2-rc.1** 或更新的 0.2.x（`engines.dsh` 已声明）。
+- DeepSeek Harness **≥ 0.2.2-rc.1 且 < 0.4.0**（`engines.dsh` 已声明）。**0.6.0 已在 0.3.0-rc.2 上实测通过**（`dsh web` 隔离 profile）；0.2.2-rc.1 是上游 0.5.0 的测试基线。AI 工具与 `/openfin` 命令只在提供 `tools` / `commands` 服务的 0.3+ 上出现，旧版自动跳过。
 - 能访问公开行情接口的网络（东方财富 / Binance / OKX / CoinGecko 任一可达）。
 - 不需要 API key，不需要登录，不需要 Python 或本地编译。
 - **桌面置顶悬浮窗**额外需要一份 Electron 运行时（自动探测 `$DSH_HOME/electron`、`DSH_OPENFIN_ELECTRON` 或 `PATH`；缺失时页面内悬浮卡仍照常可用）。
@@ -102,7 +108,7 @@ dsh plugin --profile web add https://github.com/5777-wq/dsh-openfin/releases/lat
 ## 数据与隐私
 
 - 行情由插件的 **Host 半场**在 DSH 进程里请求公开接口，浏览器只和 `127.0.0.1` 同源通信，因此没有浏览器 CORS 问题，也不暴露第三方域名给页面。
-- 所有数据请求都是匿名 `GET`；插件不上报、不写盘、不读取你的任何文件与会话。
+- 上游行情请求都是匿名 `GET`；插件不上报、不读取你的任何文件与会话。悬浮窗开关等设置以 JSON `POST` 到本机同源路由，只写入 `$DSH_HOME` 下本插件自己的配置文件。
 - 行情快照缓存 30 秒（页面按返回的 `refreshMs` 轮询）；单个上游失败时返回其余部分并标注「部分数据延迟」，不会整页报错。
 - 文章与词典随插件发布，来自 MIT 协议的姊妹项目：[openfin-academy](https://github.com/5777-wq/openfin-academy)、[openfinlens](https://github.com/5777-wq/openfinlens)。署名见 [NOTICE.md](NOTICE.md)。
 
@@ -124,6 +130,8 @@ dsh plugin --profile web add https://github.com/5777-wq/dsh-openfin/releases/lat
 | **学院**页签 | 搜索、按栏目筛选、点卡片看正文；正文里的绿色术语可点开释义 |
 | **词典**页签 | 今日一词 + 293 条词条；点卡片原地展开比喻/数字/坑 |
 | 右上刷新按钮 | 立刻拉一次快照（轮询照常） |
+| `/openfin ...` | 输入框里直接查看行情摘要（不进入模型上下文，DSH 0.3+） |
+| 让模型调用 `openfin_market` | 在对话中查询实时行情与快讯（DSH 0.3+） |
 | `Ctrl+Shift+H` | 悬浮窗瞬间隐藏 / 恢复（防老板快捷键） |
 
 ## 开发
@@ -165,7 +173,7 @@ docs/SPEC.md              接口与模块契约
 - 自选标的依赖东方财富的公开搜索/报价接口；个股停牌或接口缺失时该行会暂时留空，其余标的照常显示。
 - 「终端」页签是**原版 OpenFinLens 的同源内嵌**（为了功能 1:1）。它的本地存储键是 `gfd_*` / `ofl:*`，与插件的 `dsh-openfin:*` 不冲突；宿主明暗主题会传给终端，但终端内已经打开的 Canvas 图表在切换明暗后可能需要重新进入该页才会换色。
 - 学院正文是中文原文；英文界面只翻译界面文案。
-- 仅测试了 DSH 0.2.2-rc.1 桌面端与 `dsh web`。
+- 0.6.0 已在 DSH 0.3.0-rc.2（独立 profile 的 `dsh web` 服务）上验证：页面加载、四个页签、悬浮窗设置、`/openfin` 命令端到端执行，以及 `openfin_market` 在宿主工具注册表中的真实注册与执行（`ctx.tools.execute`，带 AbortSignal）均通过；桌面置顶窗的 Electron 运行时未在该环境复测；未在更早版本回测。
 
 ## 许可
 

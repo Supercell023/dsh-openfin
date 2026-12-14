@@ -224,7 +224,9 @@ function saveBoundsSoon() {
 
 function applyOpacity() {
   if (win === null || win.isDestroyed()) return
-  const value = hovering && config.hoverFull ? config.opacity : config.opacity
+  // hoverFull means "full opacity" (100%), matching FloatingHud in the web
+  // client; without it, hovering keeps the normal configured opacity.
+  const value = hovering && config.hoverFull ? 100 : config.opacity
   win.setOpacity(Math.min(1, Math.max(0.2, value / 100)))
 }
 
@@ -244,7 +246,8 @@ function setHovering(next) {
   hovering = next
   if (win === null || win.isDestroyed()) return
   if (hovering) {
-    win.setOpacity(Math.min(1, Math.max(0.2, config.opacity / 100)))
+    const value = config.hoverFull ? 100 : config.opacity
+    win.setOpacity(Math.min(1, Math.max(0.2, value / 100)))
     if (idleTimer !== null) {
       clearTimeout(idleTimer)
       idleTimer = null

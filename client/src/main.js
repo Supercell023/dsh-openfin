@@ -185,9 +185,20 @@ function HudLayer({ t, onOpenDashboard }) {
   const update = useCallback((partial) => {
     const next = saveHudConfig(partial)
     setConfig(next)
-    if (partial && partial.desktop !== undefined) pushDesktop(partial.desktop)
-    else syncHudConfig(next)
+    if (partial && partial.desktop !== undefined) {
+      const requested = partial.desktop === true
+      pushDesktop(requested).then((status) => {
+        // The host could not start/stop the helper (no Electron, spawn
+        // failure, 409...). Do not leave the switch claiming a desktop HUD
+        // that is not there: roll the local copy back to the host truth.
+        if (status && status.config && status.config.desktop === requested) return
+        const reverted = saveHudConfig({ desktop: !requested })
+        setConfig(reverted)
+        syncHudConfig(reverted)
+      })
+    } else syncHudConfig(next)
   }, [])
+  const closeSettings = useCallback(() => setSettingsOpen(false), [])
 
   const refreshStatus = useCallback(() => {
     getHud().then(setStatus, () => setStatus(null))
@@ -227,7 +238,7 @@ function HudLayer({ t, onOpenDashboard }) {
           status,
           onChange: update,
           onRefreshStatus: refreshStatus,
-          onClose: () => setSettingsOpen(false),
+          onClose: closeSettings,
           onPanicNow: () => {
             setPanic(true)
             setSettingsOpen(false)
@@ -255,6 +266,17 @@ function OpenFinPage({ t }) {
     writeTab(next)
     if (next === 'terminal') setTerminalMounted(true)
   }, [])
+
+  // The floating HUD's "open dashboard" button switches to the market tab, not
+  // just to the OpenFin panel (whose remembered tab may be the terminal).
+  useEffect(() => {
+    const onOpenTab = (event) => {
+      const next = event && event.detail
+      if (next === 'terminal' || next === 'market' || next === 'academy' || next === 'glossary') changeTab(next)
+    }
+    window.addEventListener('dsh-openfin:open-tab', onOpenTab)
+    return () => window.removeEventListener('dsh-openfin:open-tab', onOpenTab)
+  }, [changeTab])
 
   const openArticle = useCallback((id) => {
     setArticleId(id)
@@ -450,6 +472,18 @@ export function apply(ctx) {
           t: (ownerProps && ownerProps.t) || t,
           onOpenDashboard: () => {
             if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(PANEL_ID)
+            // The panel's tab is local state, so remember the target for the
+            // next mount and notify an already-mounted OpenFinPage.
+            try {
+              window.localStorage.setItem(TAB_KEY, 'market')
+            } catch {
+              /* storage may be unavailable; the event still works when mounted */
+            }
+            try {
+              window.dispatchEvent(new CustomEvent('dsh-openfin:open-tab', { detail: 'market' }))
+            } catch {
+              /* old engine: the panel falls back to its remembered tab */
+            }
           },
         }),
     ),

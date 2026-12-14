@@ -46,6 +46,12 @@ export function HudSettings({ t, config, onChange, status, onRefreshStatus, onCl
   const [searchResults, setSearchResults] = useState([])
   const [searching, setSearching] = useState(false)
   const sheetRef = useRef(null)
+  // The parent passes a fresh `onClose` each render; keeping it in a ref lets
+  // this effect run once per opening. Depending on the identity would re-run
+  // it on every parent render, stealing focus back to the sheet and restoring
+  // it to an opener from an earlier render.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   const titleFocusedRef = useRef(false)
   const cancelTitleRef = useRef(false)
   const direction = t('meta.direction') === 'intl' ? 'intl' : 'cn'
@@ -131,7 +137,7 @@ export function HudSettings({ t, config, onChange, status, onRefreshStatus, onCl
         if (typing) return // the title/search input cancels its own edit
         event.preventDefault()
         event.stopPropagation()
-        onClose?.()
+        onCloseRef.current?.()
         return
       }
       if (event.key !== 'Tab' || !sheet) return
@@ -158,7 +164,7 @@ export function HudSettings({ t, config, onChange, status, onRefreshStatus, onCl
         }
       }
     }
-  }, [onClose])
+  }, [])
 
   const onTitleBlur = () => {
     titleFocusedRef.current = false

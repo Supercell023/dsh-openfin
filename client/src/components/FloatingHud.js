@@ -195,6 +195,7 @@ export function FloatingHud({ t, config, onChange, onConfigure, onOpenDashboard,
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [hover, setHover] = useState(false)
+  const [focused, setFocused] = useState(false)
   const [idle, setIdle] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [dragPos, setDragPos] = useState(null)
@@ -383,7 +384,9 @@ export function FloatingHud({ t, config, onChange, onConfigure, onOpenDashboard,
 
   const opacityBase = clampValue(Number(config.opacity) || 100, 20, 100) / 100
   const opacityIdle = clampValue(Number(config.idleOpacity) || 20, 20, 100) / 100
-  const active = hover || dragging
+  // Keyboard users get the same "fully readable while active" treatment as
+  // mouse hover: a focused control must not fade out from under them.
+  const active = hover || dragging || focused
   const opacity = active && config.hoverFull !== false ? 1 : idle ? opacityIdle : opacityBase
 
   /* --------------------------------------------------------------- dragging */
@@ -746,6 +749,15 @@ export function FloatingHud({ t, config, onChange, onConfigure, onOpenDashboard,
         bump()
       },
       onPointerLeave: () => setHover(false),
+      onFocusCapture: () => {
+        setFocused(true)
+        bump()
+      },
+      onBlurCapture: (event) => {
+        const next = event && event.relatedTarget
+        if (!next || !rootRef.current || !rootRef.current.contains(next)) setFocused(false)
+      },
+      onKeyDown: bump,
     },
     chip,
     card,

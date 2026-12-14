@@ -2,11 +2,12 @@
 
 English | [中文](README.md)
 
-[![ci](https://github.com/5777-wq/dsh-openfin/actions/workflows/ci.yml/badge.svg)](https://github.com/5777-wq/dsh-openfin/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/dsh-openfin?label=npm)](https://www.npmjs.com/package/dsh-openfin)
+[![ci](https://github.com/Supercell023/dsh-openfin/actions/workflows/ci.yml/badge.svg)](https://github.com/Supercell023/dsh-openfin/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 
 > A finance dashboard and a plain-language finance library, installed into DeepSeek Harness as **one native page** — not an iframe, not an external link.
+
+> **Community fork (v0.6.0, maintained by Supercell023) of [5777-wq/dsh-openfin](https://github.com/5777-wq/dsh-openfin)**: DSH 0.3.x support, a new `openfin_market` tool and `/openfin` command, plus interaction and security fixes. The original stays in the upstream repository.
 
 ![Markets](docs/screenshots/market.jpg)
 
@@ -62,39 +63,44 @@ The plugin vendors the whole runtime into `lens/` (MIT; version and commit in `l
 
 Settings are remembered and shared between both surfaces; quotes refresh every 30 s and pause while the page is hidden.
 
+## Market data for the AI (DSH 0.3+)
+
+Through optional DSH services the plugin registers two extra entry points (skipped when the service is absent, so the page keeps working):
+
+- **Tool `openfin_market`** — when a conversation asks how markets are doing, the model can read the **same cached snapshot** as the dashboard: the 11 global quotes, A-share sector breadth, top movers and news headlines. Arguments: `sections` (any subset of `quotes` / `breadth` / `movers` / `news`, default all) and `limit` (1–10, default 3, applied to mover lists and news). Read-only, never places orders; results carry `asOf` / `stale` / `parts`.
+- **Slash command `/openfin`** — `/openfin [all|quotes|breadth|movers|news] [1-10]` renders a Chinese Markdown summary straight to the UI without entering the model context, e.g. `/openfin movers 5`.
+
 ## Install
 
-> Listed in the [DSH plugin market](https://awesome-dsh-plugin.com/p/5777-wq/dsh-openfin/) (awesome-dsh-plugin, UI Enhancements). With [dsh-market](https://github.com/dsh-market/dsh-market) installed, **Settings → Plugins → Market** and a search for `OpenFin` installs it in one click.
-
-**npm** (published — the shortest path):
-
-```sh
-dsh plugin --profile web add dsh-openfin
-```
+> This fork is **not in the plugin market and not published to npm**; install it from GitHub as shown below. The upstream release (0.5.x / DSH 0.2.x) is on the [market page](https://awesome-dsh-plugin.com/p/5777-wq/dsh-openfin/).
 
 **Desktop:** open **Plugins → + Install** and paste
 
 ```text
-github:5777-wq/dsh-openfin
+github:Supercell023/dsh-openfin
 ```
 
-**`dsh web`:**
+**`dsh web` / CLI:**
 
 ```sh
-dsh plugin --profile web add github:5777-wq/dsh-openfin
+dsh plugin --profile web add github:Supercell023/dsh-openfin
 ```
 
-**Prebuilt tarball** (nothing to build, no `allowBuilds` prompt):
+Replace `web` with the profile you actually use.
+
+**From a local checkout (development):**
 
 ```sh
-dsh plugin --profile web add https://github.com/5777-wq/dsh-openfin/releases/latest/download/dsh-openfin.tgz
+npm install && npm run build && npm test
+npm pack                                  # writes dsh-openfin-0.6.0.tgz
+dsh plugin --profile offtest add ./dsh-openfin-0.6.0.tgz
 ```
 
 After installing, click **OpenFin** in the sidebar. Refresh the page; if the row does not appear, restart DSH once.
 
 ## Requirements
 
-- DeepSeek Harness **0.2.2-rc.1** or a later 0.2.x (`engines.dsh` is declared).
+- DeepSeek Harness **≥ 0.2.2-rc.1 and < 0.4.0** (`engines.dsh` is declared). **0.6.0 is tested on 0.3.0-rc.2** (`dsh web`, isolated profile); 0.2.2-rc.1 was the upstream 0.5.0 baseline. The AI tool and `/openfin` command only appear on 0.3+ hosts that provide the `tools` / `commands` services; older hosts simply skip them.
 - Network access to public quote endpoints (Eastmoney / Binance / OKX / CoinGecko — any one reachable).
 - No API key, no login, no Python, no local build.
 - The **desktop always-on-top window** additionally needs an Electron runtime (auto-detected from `$DSH_HOME/electron`, `DSH_OPENFIN_ELECTRON`, or `PATH`; the in-page card works without it).
@@ -102,7 +108,7 @@ After installing, click **OpenFin** in the sidebar. Refresh the page; if the row
 ## Data and privacy
 
 - Quotes are fetched by the plugin's **Host half** inside the DSH process; the browser only talks to its own origin, so there is no CORS problem and no third-party origin in the page.
-- Every request is an anonymous `GET`. The plugin uploads nothing, writes no files, and reads none of your files or sessions.
+- Upstream feeds are requested with anonymous `GET`s. The plugin uploads nothing and reads none of your files or sessions; HUD settings are sent as JSON `POST`s to the plugin's own localhost route and stored in its own config file under `$DSH_HOME`.
 - A snapshot is cached for 30 s (the page polls using the `refreshMs` the server returns). If one upstream fails, the rest is served with a "partial data" badge instead of failing the page.
 - Articles and glossary ship with the plugin, derived from the MIT-licensed sibling projects [openfin-academy](https://github.com/5777-wq/openfin-academy) and [openfinlens](https://github.com/5777-wq/openfinlens). Attribution in [NOTICE.md](NOTICE.md).
 
@@ -164,7 +170,7 @@ docs/SPEC.md              interface and module contracts
 - Custom instruments depend on eastmoney's public search/quote endpoints; a suspended or missing symbol leaves that row blank while the others keep rendering.
 - The **Terminal** tab is the original OpenFinLens app embedded same-origin, by design, so the feature set stays 1:1. Its storage keys (`gfd_*`, `ofl:*`) do not collide with the plugin's (`dsh-openfin:*`); the host light/dark theme is passed in, but canvas charts already open inside the terminal may need re-entering that view to repaint after a theme flip.
 - Article bodies are Chinese originals; the English UI translates interface copy only.
-- Tested on DSH 0.2.2-rc.1 desktop and `dsh web` only.
+- 0.6.0 verified on DSH 0.3.0-rc.2 (`dsh web` served from an isolated profile): page load, all four tabs, HUD settings, an end-to-end `/openfin` command run, and real registration + execution of `openfin_market` through the host tool registry (`ctx.tools.execute` with an AbortSignal). The desktop helper's Electron runtime was not re-tested in that environment; earlier releases were not re-tested.
 
 ## License
 
