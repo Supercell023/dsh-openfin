@@ -7,7 +7,7 @@ English | [中文](README.md)
 
 > A finance dashboard and a plain-language finance library, installed into DeepSeek Harness as **one native page** — not an iframe, not an external link.
 
-> **Community fork (v0.7.0, maintained by Supercell023) of [5777-wq/dsh-openfin](https://github.com/5777-wq/dsh-openfin)**: DSH 0.3.x support, a new `openfin_market` tool and `/openfin` command, plus interaction and security fixes. 0.7.0 adds a **Personal** tab (watchlist, price alerts, paper portfolio, reading progress), global search, news topics/sentiment and a persistent snapshot cache, and fixes more HUD stability and accessibility issues. The original stays in the upstream repository.
+> **Community fork (v0.8.0, maintained by Supercell023) of [5777-wq/dsh-openfin](https://github.com/5777-wq/dsh-openfin)**: DSH 0.3.x support, a new `openfin_market` tool and `/openfin` command, plus interaction and security fixes. 0.7.0 adds a **Personal** tab (watchlist, price alerts, paper portfolio, reading progress), global search, news topics/sentiment and a persistent snapshot cache; 0.8.0 adds an **Arena** tab embedding **OpenFin Arena**, a paper-trading arena with historical replay challenges, a paper account, an investor checkup and a quiz. The original stays in the upstream repository.
 
 ![Markets](docs/screenshots/market.jpg)
 
@@ -20,6 +20,7 @@ OpenFin puts two things on one DSH page:
 - **Academy** — 25 plain-language finance articles (7 crisis replays, 13 asset explainers, concepts and cycles) with glossary cross-links, plus a 293-term finance glossary with a term of the day.
 - **Floating HUD ("slacking mode")** — a small draggable quote card, inside the page or **always-on-top on the desktop**: pick the eleven built-in instruments or search any A-share/HK/US symbol (e.g. Kweichow Moutai), set opacity, idle fade, card title and size. Collapsed, it is a mascot chip showing the first instrument's change. A **boss key** hides everything instantly and brings it back.
 - **Personal** — one page for the watchlist (the same six slots as the HUD), above/below price alerts, a paper portfolio with live P&L, reading progress and bookmarks for academy articles and glossary terms, and JSON/CSV export.
+- **Arena (OpenFin Arena)** — an embedded paper-trading arena: six historical replay challenges step day by day through real A-share daily bars (T+1, 100-share lots, fees/stamp duty, limit-up/down and suspension handling, limit/stop-loss/take-profit orders), plus a free paper account on live quotes, an investor checkup with a capability radar, a quiz, levels and badges. State is stored server-side in the plugin's state directory under `$DSH_HOME`.
 
 The page is one row in the DSH sidebar that opens a full page. It follows the host theme (light, dark, or a community skin), locale (zh/en), and window width; motion only touches `transform`/`opacity` and respects `prefers-reduced-motion`.
 
@@ -74,6 +75,18 @@ Settings are remembered and shared between both surfaces; quotes refresh every 3
 - **Global search** — click the search button or press `Ctrl+K` to search instruments (remote search), sectors, academy articles and glossary terms at once. Instruments can be added to the watchlist in one click; sectors open the market heatmap at that sector; terms jump to the glossary entry.
 - **Export** — download watchlist, alerts, portfolio and reading state as JSON, or export the paper portfolio as CSV (UTF-8 with BOM for Excel).
 
+## Arena: OpenFin Arena
+
+The **Arena** tab embeds **OpenFin Arena** (source in `arena/`, also runnable standalone). It shares one build with the plugin: when embedded it is served under `/dsh-openfin/arena/`, with the Host-side adapter `lib/arena.js` stripping the prefix, redirecting the bare entry to the trailing-slash form and containing static files inside the client root. Switching tabs keeps its state.
+
+![Arena tab: a historical replay challenge running (market reveal and fill receipts)](docs/screenshots/arena-challenge.jpg)
+
+- **Historical replay challenges** — six scenarios replay real daily bars day by day with only the data known that day; A-share rules apply (T+1, whole lots, fees, limit-up/down and suspensions, limit/stop-loss/take-profit orders, queueing).
+- **Paper account** — trade live quotes freely, track positions and P&L, place and cancel pending orders, and run an "investor checkup" to see concentration and other risks.
+- **Progression** — star ratings and XP per challenge, levels, badges, streaks, a mistake notebook and a finance quiz.
+- **Entry** — **OpenFin → Arena** in the DSH sidebar; the tab's toolbar reloads the frame or opens it in a new tab.
+- **Where data lives** — server-side JSON under the plugin state directory (`$DSH_HOME/.../arena`), not browser storage. The arena uses the same quote-fetching logic as the standalone app and needs no extra port.
+
 ## Market data for the AI (DSH 0.3+)
 
 Through optional DSH services the plugin registers two extra entry points (skipped when the service is absent, so the page keeps working):
@@ -103,15 +116,16 @@ Replace `web` with the profile you actually use.
 
 ```sh
 npm install && npm run build && npm test
-npm pack                                  # writes dsh-openfin-0.7.0.tgz
-dsh plugin --profile offtest add ./dsh-openfin-0.7.0.tgz
+npm run build:arena                       # needs `cd arena && npm install` once
+npm pack                                  # writes dsh-openfin-0.8.0.tgz
+dsh plugin --profile offtest add ./dsh-openfin-0.8.0.tgz
 ```
 
 After installing, click **OpenFin** in the sidebar. Refresh the page; if the row does not appear, restart DSH once.
 
 ## Requirements
 
-- DeepSeek Harness **≥ 0.2.2-rc.1 and < 0.4.0** (`engines.dsh` is declared). **0.7.0 is tested on 0.3.0-rc.2** (`dsh web`, isolated profile); 0.2.2-rc.1 was the upstream 0.5.0 baseline. The AI tool and `/openfin` command only appear on 0.3+ hosts that provide the `tools` / `commands` services; older hosts simply skip them.
+- DeepSeek Harness **≥ 0.2.2-rc.1 and < 0.4.0** (`engines.dsh` is declared). **0.7.0 was tested on 0.3.0-rc.2** (`dsh web`, isolated profile); 0.8.0's embedded Arena tab was verified end-to-end in a real browser on 0.3.0-rc.1 (isolated profile, `dsh web`, installed from the packed tarball): six tabs, the Arena tab, starting the "Lehman moment" challenge, advancing a trading day with a real-bar fill and market reveal, and the quiz page all loaded while `/dsh-openfin/arena/api/*` returned 200; the Host adapter also has unit tests (redirect, prefix stripping, static containment, path traversal) and plugin wiring tests. The AI tool and `/openfin` command only appear on 0.3+ hosts that provide the `tools` / `commands` services; older hosts simply skip them.
 - Node.js **≥ 22** (`engines.node` is declared; needed for building/testing only — the committed artifact needs no build).
 - Network access to public quote endpoints (Eastmoney / Binance / OKX / CoinGecko — any one reachable).
 - No API key, no login, no Python, no local build.

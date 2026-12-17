@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.8.0 — 2026-12-17
+
+Adds an embedded paper-trading arena as a new plugin tab. Everything from
+0.7.0 stays; this release only adds the entry and the vendored app.
+
+### Added
+
+- **模拟盘 (Arena) tab**: a sixth tab in the OpenFin page embedding the
+  **OpenFin Arena** app (vendored under `arena/`, also runnable standalone).
+  The iframe is mounted same-origin under `/dsh-openfin/arena/`; the tab keeps
+  its state across tab switches and offers reload / open-in-new-tab actions.
+- **Host adapter** (`lib/arena.js`): redirects the bare `/dsh-openfin/arena`
+  to the trailing-slash form (relative assets and `./api` URLs then resolve
+  inside the prefix), strips the prefix before handing requests to the arena's
+  own `createApp`, contains static paths inside the client root, and stores
+  state in the plugin state directory under `$DSH_HOME` (not localStorage).
+- **Vendored arena**: `arena/server`, `arena/core` (pure trading/challenge/
+  paper/gamification engine, covered by the arena test suite), `arena/content` (6 verified
+  historical challenges, quiz bank, academy articles and glossary) and the
+  built `arena/client/dist` are shipped in the package; `npm run build:arena`
+  rebuilds the frontend.
+- **Tests**: `tests/host/arena.test.mjs` covers validation, redirect, static
+  serving, prefix-stripped JSON API and traversal containment;
+  `tests/host/plugin.test.mjs` now asserts the arena route is registered and
+  reachable. `scripts/check.mjs` verifies the vendored files, relative asset
+  references and the relative API base.
+- **Docs**: README / README.en describe the Arena tab; locale gains
+  `tab.arena`, `arena.title`, `arena.hint`, `arena.reload`,
+  `arena.openExternal`, `arena.frameTitle` (zh + en).
+
+### Notes
+
+- `arena/` screenshots in its own README are standalone; the embedded view is
+  the same app.
+- Client build output `client/client.js` is regenerated (size grew by ~25 KB).
+- Version declarations, README install snippets and package files now say
+  0.8.0; `package.json` `files` ships only `arena/server`, `arena/core`,
+  `arena/content` and `arena/client/dist`.
+
 ## 0.7.0 — 2026-12-14
 
 Second community-fork release. Keeps everything from 0.6.0 and adds a Personal

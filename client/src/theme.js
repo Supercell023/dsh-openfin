@@ -39,15 +39,19 @@ export const CSS = String.raw`
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--of-text) 18%, transparent) transparent;
 }
-.of-page[data-view="terminal"] { overflow: hidden; }
-.of-page[data-view="terminal"] .of-inner {
+.of-page[data-view="terminal"],
+.of-page[data-view="arena"] { overflow: hidden; }
+.of-page[data-view="terminal"] .of-inner,
+.of-page[data-view="arena"] .of-inner {
   display: flex; flex-direction: column;
   height: 100%;
   max-width: none;
   padding: calc(18px + var(--dsh-frame-top-clearance, 0px)) clamp(10px, 1.4vw, 22px) 12px;
 }
-.of-page[data-view="terminal"] .of-head { flex: none; margin-bottom: 12px; }
-.of-page[data-view="terminal"] main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.of-page[data-view="terminal"] .of-head,
+.of-page[data-view="arena"] .of-head { flex: none; margin-bottom: 12px; }
+.of-page[data-view="terminal"] main,
+.of-page[data-view="arena"] main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .of-terminal-holder { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
 .of-terminal-holder[data-active="true"] { display: flex; }
 .of-terminal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
@@ -72,6 +76,21 @@ export const CSS = String.raw`
 }
 .of-terminal-veil-title { font-size: 12.5px; font-weight: 600; color: var(--of-text); }
 .of-terminal-veil-hint { font-size: 11px; color: var(--of-text-2); max-width: 46ch; }
+
+/* The paper-trading arena is a second same-origin iframe, built from the
+   arena/ app and mounted under /dsh-openfin/arena. Same shell as the terminal:
+   the frame fills the tab and keeps its state while other tabs are shown. */
+.of-arena-holder { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; }
+.of-arena-holder[data-active="true"] { display: flex; }
+.of-arena { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.of-arena-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 30px; font-size: 11.5px; color: var(--of-text-2); }
+.of-arena-title { font-size: 12.5px; font-weight: 600; color: var(--of-text); white-space: nowrap; }
+.of-arena-hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.of-arena-frame {
+  flex: 1 1 auto; min-height: 0; width: 100%;
+  border: 0; border-radius: 12px; background: #fff; color-scheme: normal;
+  box-shadow: 0 14px 40px -32px rgba(0, 0, 0, 0.6);
+}
 
 .of-page[data-direction="intl"] {
   --of-up: var(--dsw-alias-state-success-primary, #1f9d63);

@@ -70,6 +70,7 @@ const requiredKeys = [
   'meta.title', 'meta.description', 'meta.direction',
   'nav', 'title', 'subtitle',
   'tab.market', 'tab.academy', 'tab.glossary',
+  'tab.arena', 'arena.title', 'arena.reload', 'arena.openExternal', 'arena.frameTitle',
   'refresh', 'loading', 'retry', 'empty', 'partial', 'stale',
   'market.indices', 'market.heatmap', 'market.movers', 'market.news',
   'academy.search', 'academy.readMinutes',
@@ -210,6 +211,33 @@ if (!existsSync(resolve(root, 'lens/index.html'))) {
     && existsSync(resolve(root, 'lens/lib/d3-geo.min.js'))
   if (!mounted) fail('lens/ is missing the runtime bundle (js/bundle.js, css/bundle.css, lib/)')
   if (pkg.files && !pkg.files.includes('lens')) fail('package.json files must include "lens"')
+}
+
+// ------------------------------------------------------------- vendored arena
+// The 模拟盘 tab embeds the arena app vendored under `arena/`; its built
+// client, server, engine and content must all be present in the package.
+if (!existsSync(resolve(root, 'arena/server/server.mjs'))) {
+  fail('arena/server/server.mjs is missing (the arena tab needs the vendored arena)')
+} else {
+  for (const file of ['index.html', 'app.js', 'app.css']) {
+    if (!existsSync(resolve(root, 'arena/client/dist', file))) {
+      fail(`arena/client/dist/${file} is missing (run npm run build:arena)`)
+    }
+  }
+  for (const file of ['arena/core/challenges.mjs', 'arena/core/paper.mjs', 'arena/content/challenges.mjs', 'arena/content/academy/index.json']) {
+    if (!existsSync(resolve(root, file))) fail(`${file} is missing`)
+  }
+  for (const entry of ['arena/server', 'arena/core', 'arena/content', 'arena/client/dist']) {
+    if (!pkg.files.includes(entry)) fail(`package.json files must include "${entry}"`)
+  }
+  const arenaHtml = await readText('arena/client/dist/index.html')
+  if (!arenaHtml.includes('./app.js') || !arenaHtml.includes('./app.css')) {
+    fail('arena/client/dist/index.html must reference ./app.js and ./app.css so it works under the /dsh-openfin/arena/ prefix')
+  }
+  const arenaApi = await readText('arena/client/src/api.js')
+  if (!/const BASE = '\.\/api'/.test(arenaApi)) {
+    fail("arena/client/src/api.js must use BASE = './api' so the embedded app talks to /dsh-openfin/arena/api")
+  }
 }
 
 // ----------------------------------------------------- generated locale copy

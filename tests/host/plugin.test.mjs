@@ -168,7 +168,7 @@ test('apply wires every route and the HUD reuses the snapshot quotes cache', asy
 
   assert.deepEqual(
     routes.map((route) => `${route.kind} ${route.path}`),
-    ['prefix /dsh-openfin', 'prefix /dsh-openfin/lens', 'prefix /dsh-openfin/api/hud'],
+    ['prefix /dsh-openfin', 'prefix /dsh-openfin/lens', 'prefix /dsh-openfin/arena', 'prefix /dsh-openfin/api/hud'],
   )
 
   const resource = findRoute(routes, '/dsh-openfin').resource
@@ -205,4 +205,11 @@ test('apply wires every route and the HUD reuses the snapshot quotes cache', asy
   assert.equal((await get('/api/academy')).status, 200)
   assert.equal((await get('/api/sector')).status, 400)
   assert.equal((await get('/api/nope')).status, 404)
+
+  // 5. The arena entry is mounted under its own prefix and reaches the arena
+  //    API after the prefix is stripped (health is a pure in-memory route).
+  const arenaRoute = findRoute(routes, '/dsh-openfin/arena')
+  const arenaHealth = await callHandler(arenaRoute.handler, '/dsh-openfin/arena/api/health')
+  assert.equal(arenaHealth.status, 200)
+  assert.equal(arenaHealth.json.name, 'OpenFin Arena')
 })

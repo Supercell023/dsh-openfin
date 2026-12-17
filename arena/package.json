@@ -1,0 +1,23 @@
+{
+  "name": "openfin-arena",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenFin Arena — 用真实 A 股行情练手的模拟交易竞技场：赛季排位、历史复盘挑战、投资体检与知识闯关。",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "dev": "node scripts/build.mjs && node server/index.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

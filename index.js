@@ -1,9 +1,10 @@
 /**
  * dsh-openfin — Host half.
  *
- * Registers three route prefixes on the harness Web server:
+ * Registers four route prefixes on the harness Web server:
  *   { kind: 'prefix', path: '/dsh-openfin',       resource }  data + academy
  *   { kind: 'prefix', path: '/dsh-openfin/lens',  handler }   complete terminal
+ *   { kind: 'prefix', path: '/dsh-openfin/arena', handler }  paper trading arena
  *   { kind: 'prefix', path: '/dsh-openfin/api/hud', handler } floating HUD
  * Prefixes must NOT carry a trailing slash: the Web server matches
  * `pathname === prefix || pathname.startsWith(prefix + '/')`, so a trailing
@@ -37,6 +38,7 @@ import { createRouter, ROUTE_PREFIX } from './lib/routes.js'
 import { createHud, dshHomeDir } from './lib/hud.js'
 import { createInstruments } from './lib/instruments.js'
 import { createLens, LENS_PREFIX } from './lib/lens.js'
+import { createArena, ARENA_PREFIX } from './lib/arena.js'
 import { createMarketCommand, createMarketTool } from './lib/agent.js'
 import { loadCacheFile, saveCacheFile } from './lib/persist.js'
 
@@ -121,6 +123,24 @@ export function apply(ctx) {
         handler: (request, response) => lens.handleNode(request, response),
       }),
     'dsh-openfin: lens terminal',
+  )
+
+  // The complete simulated-trading arena, vendored under `arena/` and served
+  // from the same Node process: challenges replay real historical bars, the
+  // paper account persists under the plugin's per-user state directory.
+  const arena = createArena({
+    root: resolve(dirname(fileURLToPath(import.meta.url)), 'arena'),
+    dataDir: join(hudStateDir, 'arena'),
+    logger: ctx.logger,
+  })
+  ctx.effect(
+    () =>
+      ctx.webServer.register({
+        kind: 'prefix',
+        path: ARENA_PREFIX,
+        handler: (request, response) => arena.handleNode(request, response),
+      }),
+    'dsh-openfin: arena',
   )
 
   // Floating HUD: the desktop helper is opt-in, but a profile that already has

@@ -7,7 +7,7 @@
 
 > 装进 DeepSeek Harness 的金融看板与白话学院：A股/港股/美股/商品/加密行情、行业热力图、异动榜、财经快讯，加上 25 篇白话金融文章与 293 条金融词典，全部作为 **DSH 里的一个原生页面**（不是 iframe，不是外链）。
 
-> **这是 [5777-wq/dsh-openfin](https://github.com/5777-wq/dsh-openfin) 的社区 fork（v0.7.0，由 Supercell023 维护）**：适配 DSH 0.3.x，新增 `openfin_market` 工具与 `/openfin` 命令；0.7.0 又加入「我的」页（自选、价格提醒、模拟持仓、阅读进度）、全局搜索、快讯主题/情绪与持久缓存，并修复了一批 HUD 稳定性与可访问性问题。上游原版仍在原仓库发布。
+> **这是 [5777-wq/dsh-openfin](https://github.com/5777-wq/dsh-openfin) 的社区 fork（v0.8.0，由 Supercell023 维护）**：适配 DSH 0.3.x，新增 `openfin_market` 工具与 `/openfin` 命令；0.7.0 加入「我的」页（自选、价格提醒、模拟持仓、阅读进度）、全局搜索、快讯主题/情绪与持久缓存；0.8.0 加入「模拟盘」页签——内嵌 **OpenFin Arena** 模拟交易竞技场，用真实 A 股日线做历史复盘挑战、模拟持仓、投资体检与知识闯关。上游原版仍在原仓库发布。
 
 ![行情页](docs/screenshots/market.jpg)
 
@@ -20,6 +20,7 @@ OpenFin 把两块东西放进同一个 DSH 页面：
 - **学院**：`opencode` 式的白话金融读物——7 场危机复盘、13 个标的百科、概念与周期文章，共 25 篇，正文带术语链接；再加一个 293 条的金融词典（含「今日一词」）。
 - **悬浮窗（摸鱼模式）**：一张可拖动的小卡片，页面内或**桌面置顶**都有——只显示你选的品种（内置 11 个，也可以搜索任意 A股/港股/美股加入自选），透明度、闲置淡出、卡片标题、尺寸都能调；收起时变成一颗会显示涨跌的吉祥物小球。还带一个**防老板快捷键**：按一下瞬间消失，再按一下恢复。
 - **我的（自选 / 提醒 / 持仓 / 阅读）**：把悬浮窗的 6 个自选位放大成一页——自选行情、上线/下线价格提醒、模拟持仓盈亏、学院阅读进度与书签都在这里；支持搜索添加任意标的，并把自选与持仓导出为 JSON / CSV。
+- **模拟盘（OpenFin Arena）**：一个内嵌的模拟交易竞技场。6 个历史复盘挑战按真实日线逐日推进（T+1、100 股一手、手续费/印花税、涨跌停与停牌撮合、限价/止损/止盈单），加上可自由下单的模拟账户、投资体检与能力雷达、知识闯关、等级与徽章；数据保存在 Host 侧插件状态目录，不依赖 localStorage。
 
 页面是 DSH 侧边栏里的一行，点开就是整页，跟随宿主主题（浅色/深色/第三方皮肤）、语言（中/英）与窗口宽度；动效只动 `transform`/`opacity`，并遵守 `prefers-reduced-motion`。
 
@@ -74,6 +75,18 @@ OpenFin 把两块东西放进同一个 DSH 页面：
 - **全局搜索**：点右上搜索按钮或按 `Ctrl+K`，一次搜品种（远端搜索）、板块、学院文章与词典词条；品种可一键加入自选，板块会跳到行情页并展开，词条会跳到词典并定位。
 - **导出**：在「我的」页把自选、提醒、持仓、阅读记录导出为 JSON，或把模拟持仓导出为 CSV（带 BOM，Excel 可直接打开）。
 
+## 模拟盘：OpenFin Arena
+
+「模拟盘」页签内嵌同源的 **OpenFin Arena**（源码在 `arena/`，也可独立运行）：它和插件共用同一份构建，嵌入时挂在 `/dsh-openfin/arena/` 前缀下，由 Host 侧 `lib/arena.js` 做前缀剥离与静态资源收敛；切到别的页签不会丢进度。
+
+![模拟盘页签：历史复盘挑战运行中（行情揭晓与撮合回执）](docs/screenshots/arena-challenge.jpg)
+
+- **历史复盘挑战**：6 个剧本（例如 2015 股灾、2020 疫情、2022 熊市等），以真实历史日线逐日揭晓，只给你当天及之前的数据；支持 A 股规则撮合（T+1、整手、费用、涨跌停/停牌、限价/止损/止盈、排队成交）。
+- **模拟账户**：用实时行情自由买卖、查询持仓与盈亏、挂单/撤单，配合「投资体检」查看集中在哪些风险上。
+- **成长系统**：按挑战评分给星与经验，等级、徽章、连续挑战记录、错题本与知识闯关一并保留。
+- **入口**：DSH 侧边栏 **OpenFin → 模拟盘**；页签内右上角可以重新载入或在新标签页独立打开。
+- **数据位置**：状态保存在 `$DSH_HOME` 下插件状态目录的 `arena/` 子目录（服务端 JSON），不是浏览器存储；清浏览器数据不会丢。模拟盘使用与独立应用相同的行情抓取逻辑，不额外开端口。
+
 ## 给 AI 用的行情入口（DSH 0.3+）
 
 插件通过 DSH 的可选服务额外注册了两个入口（缺服务时自动跳过，不影响页面）：
@@ -103,15 +116,15 @@ dsh plugin --profile web add github:Supercell023/dsh-openfin
 
 ```sh
 npm install && npm run build && npm test
-npm pack                                  # 生成 dsh-openfin-0.7.0.tgz
-dsh plugin --profile offtest add ./dsh-openfin-0.7.0.tgz
+npm pack                                  # 生成 dsh-openfin-0.8.0.tgz
+dsh plugin --profile offtest add ./dsh-openfin-0.8.0.tgz
 ```
 
 装完刷新页面，在侧边栏点 **OpenFin**；若侧边栏没有出现，重启一次 DSH。
 
 ## 需要什么
 
-- DeepSeek Harness **≥ 0.2.2-rc.1 且 < 0.4.0**（`engines.dsh` 已声明）。**0.7.0 已在 0.3.0-rc.2 上实测通过**（`dsh web` 隔离 profile）；0.2.2-rc.1 是上游 0.5.0 的测试基线。AI 工具与 `/openfin` 命令只在提供 `tools` / `commands` 服务的 0.3+ 上出现，旧版自动跳过。
+- DeepSeek Harness **≥ 0.2.2-rc.1 且 < 0.4.0**（`engines.dsh` 已声明）。**0.7.0 已在 0.3.0-rc.2 上实测通过**（`dsh web` 隔离 profile）；0.8.0 新增内嵌模拟盘页签，Host 适配层有单测覆盖。0.2.2-rc.1 是上游 0.5.0 的测试基线。AI 工具与 `/openfin` 命令只在提供 `tools` / `commands` 服务的 0.3+ 上出现，旧版自动跳过。
 - Node.js **≥ 22**（`engines.node` 已声明；仅构建/测试需要，安装已提交的产物不需要）。
 - 能访问公开行情接口的网络（东方财富 / Binance / OKX / CoinGecko 任一可达）。
 - 不需要 API key，不需要登录，不需要 Python 或本地编译。
@@ -145,6 +158,7 @@ dsh plugin --profile offtest add ./dsh-openfin-0.7.0.tgz
 | **词典**页签 | 今日一词 + 293 条词条；点卡片原地展开比喻/数字/坑 |
 | **我的**页签 | 自选行情、价格提醒、模拟持仓、提醒日志、导出 JSON/CSV |
 | 右上搜索 / `Ctrl+K` | 全局搜索品种、板块、文章、词条；可加自选 / 跳转定位 |
+| **模拟盘**页签 | 内嵌 OpenFin Arena：历史复盘挑战、模拟账户、投资体检、知识闯关 |
 | 文章页 | 自动记录进度与位置、继续阅读、书签 |
 | 词典页 | A–Z 字母索引、分类筛选、只看书签 |
 | 右上刷新按钮 | 立刻拉一次快照（轮询照常） |
@@ -157,6 +171,7 @@ dsh plugin --profile offtest add ./dsh-openfin-0.7.0.tgz
 ```sh
 npm install
 npm run build        # 生成 client/client.js（单文件 ModuleLoader 产物）
+npm run build:arena  # 生成 arena/client/dist（内嵌的模拟盘前端；需要先在 arena/ 里 npm install）
 npm run check        # 校验 manifest/补丁/locale/图标/产物/数据/终端
 node --test "tests/**/*.test.mjs"
 npm run sync:lens    # 从 ../openfin/openfinlens 重新同步完整终端（lens/）
@@ -175,6 +190,8 @@ node scripts/sync-academy.mjs --academy ../openfin-academy --openfinlens ../open
 index.js                  Host 半场入口（注册 /dsh-openfin 路由）
 lib/                      行情抓取、缓存、快照组装、学院数据、HUD 管理、HTTP 路由
 lib/persist.js            快照缓存的磁盘持久化（尽力而为，24h 过期）
+lib/arena.js              模拟盘子应用适配：前缀剥离、入口重定向、静态资源收敛
+arena/                    OpenFin Arena（服务端、纯函数引擎、React 前端、挑战与题库；可独立运行）
 runtime/electron-helper/  桌面置顶悬浮窗（独立 Electron 进程，无依赖）
 client/src/               页面源码（React，打包成单文件）
 client/src/personal-core.js  自选/提醒/持仓/阅读的纯函数与校验（有单测）
@@ -196,10 +213,12 @@ docs/SPEC.md              接口与模块契约
 - 自选最多 6 个（与悬浮窗共用），与「行情」页的 11 个内置标的不同步；换设备/清浏览器数据会丢失本地记录。
 - 价格提醒只在 DSH 页面打开且可见时每 20 秒评估一次；DSH 关闭、系统休眠或浏览器挂起标签页时不会触发（不依赖后端常驻进程）。浏览器通知需要授权，未授权时仍有页面 toast 与提醒日志。
 - 模拟持仓按当前行情做本地估算，不处理除权除息、汇率换算、手续费与税费；只用于记录，不构成投资建议或真实交易。
+- 模拟盘（Arena）的行情来自公开的腾讯/天天基金等日线与报价接口，盘口为简化模型，撮合以日线/最新价为准，和真实交易所规则可能存在差异；历史挑战按已收录的日线数据回放，停牌、除权等极端情况不保证逐笔精确。模拟盘仅用于学习与练习，不构成投资建议。
+- 模拟盘使用 Host 侧 JSON 状态文件（`$DSH_HOME` 下），如在同一台机器上运行多个 DSH 实例，请避免同时写入同一状态目录。
 - 快讯主题与情绪由本地关键词规则给出，可能误判；不调用模型或外部情绪服务。
 - 「终端」页签是**原版 OpenFinLens 的同源内嵌**（为了功能 1:1）。它的本地存储键是 `gfd_*` / `ofl:*`，与插件的 `dsh-openfin:*` 不冲突；宿主明暗主题会传给终端，但终端内已经打开的 Canvas 图表在切换明暗后可能需要重新进入该页才会换色。
 - 学院正文是中文原文；英文界面只翻译界面文案。
-- 0.7.0 已在 DSH 0.3.0-rc.2（独立 profile 的 `dsh web` 服务）上验证：页面加载、五个页签（含「我的」）、全局搜索、悬浮窗设置、`/openfin` 命令端到端执行，以及 `openfin_market` 在宿主工具注册表中的真实注册与执行（`ctx.tools.execute`，带 AbortSignal）均通过；桌面置顶窗的 Electron 运行时未在该环境复测；未在更早版本回测。
+- 0.7.0 已在 DSH 0.3.0-rc.2（独立 profile 的 `dsh web` 服务）上验证：页面加载、五个页签（含「我的」）、全局搜索、悬浮窗设置、`/openfin` 命令端到端执行，以及 `openfin_market` 在宿主工具注册表中的真实注册与执行（`ctx.tools.execute`，带 AbortSignal）均通过；桌面置顶窗的 Electron 运行时未在该环境复测；未在更早版本回测。0.8.0 的模拟盘页签在 DSH 0.3.0-rc.1（独立 profile 的 `dsh web`，用 `dsh plugin add` 装入打包产物）上做了真实浏览器端到端验证：六个页签、`模拟盘` 内嵌 Arena、历史挑战「雷曼时刻」开跑、下一交易日按真实日线撮合成交并回显行情揭晓、投资测验页均正常，且 `/dsh-openfin/arena/api/*` 全部 200；Host 适配层另有单测（重定向、前缀剥离、静态资源收敛、越界路径）与插件接线测试。独立 Arena 应用的构建与端到端测试见 `arena/README.md` 与其 `arena/tests`（`cd arena && npm test`）。
 
 ## 许可
 

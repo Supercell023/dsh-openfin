@@ -11,6 +11,7 @@ import { HudSettings } from './components/HudSettings.js'
 import { Tabs, RefreshButton } from './components/Tabs.js'
 import { Dashboard } from './views/Dashboard.js'
 import { Terminal } from './views/Terminal.js'
+import { Arena } from './views/Arena.js'
 import { Academy } from './views/Academy.js'
 import { ArticleView } from './views/ArticleView.js'
 import { Glossary } from './views/Glossary.js'
@@ -34,7 +35,8 @@ function readTab() {
       saved === 'market' ||
       saved === 'academy' ||
       saved === 'glossary' ||
-      saved === 'personal'
+      saved === 'personal' ||
+      saved === 'arena'
     )
       return saved
   } catch {
@@ -318,9 +320,10 @@ function OpenFinPage({ t }) {
   // the user opens it, keep it mounted (hidden) so switching tabs does not
   // reload the app and lose its tab/scroll/chart state.
   const [terminalMounted, setTerminalMounted] = useState(() => readTab() === 'terminal')
-  // Nothing on the terminal tab reads the snapshot: the embedded app has its
+  const [arenaMounted, setArenaMounted] = useState(() => readTab() === 'arena')
+  // Nothing on the terminal or arena tab reads the snapshot: both embedded apps have their
   // own feeds, so the poll stays off until a tab that shows quotes is opened.
-  const feed = useSnapshotFeed(tab !== 'terminal')
+  const feed = useSnapshotFeed(tab !== 'terminal' && tab !== 'arena')
   const direction = t('meta.direction') === 'intl' ? 'intl' : 'cn'
 
   const changeTab = useCallback((next) => {
@@ -328,6 +331,7 @@ function OpenFinPage({ t }) {
     setTab(next)
     writeTab(next)
     if (next === 'terminal') setTerminalMounted(true)
+    if (next === 'arena') setArenaMounted(true)
   }, [])
 
   // The floating HUD's "open dashboard" button switches to the market tab, not
@@ -337,6 +341,7 @@ function OpenFinPage({ t }) {
       const next = event && event.detail
       if (
         next === 'terminal' ||
+        next === 'arena' ||
         next === 'market' ||
         next === 'academy' ||
         next === 'glossary' ||
@@ -419,6 +424,7 @@ function OpenFinPage({ t }) {
           h(Tabs, {
             items: [
               { id: 'terminal', label: t('tab.terminal') },
+              { id: 'arena', label: t('tab.arena') },
               { id: 'market', label: t('tab.market') },
               { id: 'academy', label: t('tab.academy') },
               { id: 'glossary', label: t('tab.glossary') },
@@ -472,7 +478,19 @@ function OpenFinPage({ t }) {
               h(Terminal, { t, active: tab === 'terminal' }),
             )
           : null,
+        arenaMounted
+          ? h(
+              'div',
+              {
+                className: 'of-arena-holder',
+                'data-active': tab === 'arena' ? 'true' : 'false',
+              },
+              h(Arena, { t }),
+            )
+          : null,
         tab === 'terminal'
+          ? null
+          : tab === 'arena'
           ? null
           : tab === 'market'
           ? h(Dashboard, {
@@ -496,7 +514,7 @@ function OpenFinPage({ t }) {
               ? h(Personal, { t })
               : h(Glossary, { t, focus: glossaryFocus }),
       ),
-      tab === 'terminal'
+      tab === 'terminal' || tab === 'arena'
         ? null
         : h(
         'footer',
